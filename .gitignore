@@ -7,6 +7,6 @@ __pycache__/
 build/
 dist/
 # Downloaded vendor data is cached locally and never committed (licensing).
-data/
-!data/.gitkeep
+/data/*
+!/data/.gitkeep
 web/data.json

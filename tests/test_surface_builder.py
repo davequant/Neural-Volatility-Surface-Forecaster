@@ -1,0 +1,58 @@
+import numpy as np
+import pandas as pd
+
+from nvsf.surface.black_scholes import black76_price
+from nvsf.surface.builder import build_surface, grid_to_wide, prefer_pm_settled
+from nvsf.surface.rates import RateCurve
+
+
+def _synthetic_chain(spot=5000.0, r=0.04, atm=0.2):
+    qd = pd.Timestamp("2025-06-02")
+    rows = []
+    for days in (30, 60, 120, 240):
+        T = days / 365
+        F = spot * np.exp(r * T)
+        df = np.exp(-r * T)
+        for K in np.arange(0.7 * spot, 1.3 * spot, 25.0):
+            k = np.log(K / F)
+            vol = atm - 0.25 * k + 0.4 * k * k  # skewed smile, flat ATM term structure
+            for typ in ("C", "P"):
+                px = float(black76_price(F, K, T, vol, df, typ == "C"))
+                if px < 0.05:
+                    continue
+                rows.append(dict(quote_date=qd, underlying="SYN", spot=spot,
+                                 expiry=qd + pd.Timedelta(days=days), strike=K, option_type=typ,
+                                 bid=px * 0.995, ask=px * 1.005, last=px, volume=1, open_interest=1,
+                                 vendor_iv=np.nan, last_trade=pd.NaT, root="SYN"))
+    return pd.DataFrame(rows)
+
+
+CFG = dict(min_days=7, max_days=730, max_rel_spread=0.5, grid_tenor_days=[30, 60, 91],
+           grid_deltas=[-0.25, 0.5, 0.25])
+
+
+def test_build_surface_recovers_atm_and_skew():
+    curve = RateCurve(np.array([30, 365]), np.array([0.04, 0.04]))
+    res = build_surface(_synthetic_chain(), curve, CFG)
+    assert len(res.slices) == 4
+    for s in res.slices:  # forward from put-call parity matches the true forward
+        assert abs(s.forward / (5000 * np.exp(0.04 * s.T)) - 1) < 1e-4
+        assert s.fit.rmse_vol < 0.002
+    wide = grid_to_wide(res.grid)
+    np.testing.assert_allclose(wide[["ATM_30d", "ATM_60d", "ATM_91d"]].to_numpy(), 0.2, atol=2e-3)
+    assert (wide["25P_30d"] > wide["ATM_30d"]).all() and (wide["25C_30d"] < wide["ATM_30d"]).all()
+    assert res.summary()["butterfly_violations"] == 0
+
+
+def test_prefer_pm_settled_keeps_weekly_class():
+    df = pd.DataFrame({"expiry": pd.to_datetime(["2025-06-20"] * 3 + ["2025-06-27"]),
+                       "root": ["SPX", "SPXW", "SPXW", "SPXW"]})
+    out = prefer_pm_settled(df)
+    assert set(out.root) == {"SPXW"} and len(out) == 3
+
+
+def test_rate_curve_uses_only_past_data():
+    idx = pd.to_datetime(["2025-01-02", "2025-01-03", "2025-01-06"])
+    y = pd.DataFrame({"DGS3MO": [4.0, 4.1, 9.9]}, index=idx)
+    c = RateCurve.from_fred(y, {"DGS3MO": 91}, pd.Timestamp("2025-01-03"))
+    assert abs(c.rate(0.25) - 2 * np.log1p(4.1 / 200)) < 1e-12

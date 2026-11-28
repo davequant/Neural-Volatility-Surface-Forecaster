@@ -13,7 +13,7 @@ benchmarks on real market data.
 - [What it does](#what-it-does)
 - [Quick start](#quick-start)
 - [Results](#results)
-- [Seeing it: dashboard, notebook, results page](#seeing-it-dashboard-notebook-results-page)
+- [Seeing it: app, notebook, results page](#seeing-it-app-notebook-results-page)
 - [Method](#method)
 - [Data](#data)
 - [Repository layout](#repository-layout)
@@ -60,7 +60,7 @@ targets:
 | `make snapshot` | Store today's SPX option chain and rebuild the surface history |
 | `make backtest` | Full walk-forward study and report |
 | `make report` | Rebuild the report from saved forecasts without retraining |
-| `make dashboard` | Interactive Streamlit dashboard at http://localhost:8501 |
+| `make app` | Streamlit app at http://localhost:8501: the results page, plus the interactive dashboard as a second page |
 | `make notebook` | Re-run the research walkthrough notebook |
 | `make web` | Static results page (3D surface, forecast explorer, model tables) at http://localhost:8000 |
 | `make test` | Offline unit tests, including look-ahead leakage tests |
@@ -70,7 +70,7 @@ Without `make`:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -e ".[dev]"
+pip install -e ".[dev,app,ml]"
 nvsf all
 ```
 
@@ -137,24 +137,44 @@ with no butterfly-arbitrage violations. Calendar-arbitrage flags appeared on 6
 of 41 adjacent expiry pairs inside the 10-delta range, mostly between weeklies
 only a few days apart.
 
-## Seeing it: dashboard, notebook, results page
+## Seeing it: app, notebook, results page
 
 There are three ways to look at the project, all fed by the same package code:
 
-- **Streamlit dashboard** (`make dashboard`): five pages. *Overview*, *Vol
-  surface* (interactive 3D surface, heatmap, smiles and the forecasting grid,
-  with a date slider once several snapshots exist), *Term structure*,
-  *Forecasts* (forecast vs realised by tenor, horizon and model, plus rolling
-  error ratios), and *Model comparison*.
+- **Streamlit app** (`make app`, entry point [`streamlit_app.py`](streamlit_app.py)).
+  Its home page is the results page: headline findings, the 3D SPX surface, a
+  forecast explorer, and model tables that switch between the full sample, the
+  development period and the holdout. On each start it downloads fresh CBOE,
+  FRED and Yahoo data and takes an option snapshot if none is stored. The
+  forecasts come from the last backtest, saved in `reports/forecasts/`. The
+  second page, *Dashboard*, has the interactive views: the surface with a
+  snapshot-date slider, the term structure, forecasts with rolling error
+  ratios, and model metrics.
 - **Research notebook** ([`notebooks/research_walkthrough.ipynb`](notebooks/research_walkthrough.ipynb)):
   the study as a narrative, from data and surface fitting through features,
   models and results to conclusions. It calls the package for every step and
   holds no logic of its own, so it can't drift from the pipeline. It renders
   on GitHub with outputs.
-- **Static results page** (`make web`, source in [`web/`](web/)): one
-  self-contained page with headline findings, the 3D surface, a forecast
-  explorer and model tables that switch between full sample, development and
-  holdout. `scripts/export_web_data.py` writes its data.
+- **Static results page** (`make web`): the same page as the app's home view,
+  written as one self-contained HTML file in `web/build/` from the template
+  [`web/results_page.html`](web/results_page.html).
+
+### Putting the app online (Streamlit Community Cloud)
+
+This takes a one-time setup in your Streamlit account (free):
+
+1. Sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub and
+   allow it to access this repository. Private repositories are supported.
+2. Click **Create app**, choose this repository, branch `main`, and main file
+   `streamlit_app.py`. Under advanced settings, pick Python 3.11.
+3. Choose a URL (for example `spx-vol-surface.streamlit.app`) and deploy.
+
+The cloud install uses `requirements.txt`, which leaves out PyTorch because the
+app only displays saved results. Each new push to `main` redeploys the app.
+The app shows charts built from CBOE and Yahoo data. If you make it public,
+the data stays on the server and is not offered as a download, but check the
+vendors' terms first. Streamlit's sharing settings can limit the app to
+viewers you invite.
 
 The Python is plain Python 3.10+: NumPy, pandas, SciPy, scikit-learn and
 PyTorch for the research, Plotly and Streamlit for the visuals.
@@ -248,11 +268,12 @@ src/nvsf/
   evaluation/               walk-forward engine, metrics and DM tests, report writer
   viz.py, results.py        Plotly figures and result loaders shared by dashboard, notebook and page
   pipeline.py, cli.py       the `nvsf` command
-app/dashboard.py            Streamlit dashboard
+streamlit_app.py            Streamlit app (results page); pages/ holds the dashboard page
 notebooks/                  research walkthrough (narrative, calls the package)
-web/                        static results page
+web/results_page.html       results page template (filled by src/nvsf/webpage.py)
+reports/forecasts/          saved walk-forward forecasts used by the app and report
 scripts/dev_tune.py         development-period model selection (record of variants tried)
-scripts/export_web_data.py  data for the static results page
+scripts/build_results_page.py  writes the self-contained results page
 tests/                      offline tests on synthetic data, incl. leakage tests
 reports/RESULTS.md          generated results (tables + figures)
 ```

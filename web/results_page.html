@@ -1,11 +1,14 @@
 <!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SPX Vol Surface Forecaster</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>window.Plotly || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js"><\/script>')</script>
 <style>
 /* Layout: a single research column; summary verdicts first, then surface, forecasts, model evidence, caveats. */
 :root {
@@ -25,6 +28,9 @@
   --accent: #7c95ff; --good: #4cc28a; --warn: #e3a35b; --bad: #f0707a;
   --m-rw: #8f99a6; --m-har: #6ea2ff; --m-ridge: #57c486; --m-neural: #ff6b75; color-scheme: dark }
 * { box-sizing: border-box }
+html, body { margin: 0 }
+[hidden] { display: none !important }
+img { max-width: 100% }
 body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 56px }
 .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px }
@@ -77,6 +83,8 @@ td .star { color: var(--muted) }
 ul.caveats { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; max-width: 80ch }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
 </style>
+</head>
+<body>
 
 <div class="wrap">
   <header>
@@ -139,6 +147,7 @@ ul.caveats { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; max-width
   </section>
 </div>
 
+<script type="application/json" id="nvsf-data">__NVSF_DATA__</script>
 <script>
 const MODELS = ["RandomWalk", "HAR", "Ridge", "Neural"];
 const NAMES = { RandomWalk: "Random walk", HAR: "HAR", Ridge: "Ridge", Neural: "Neural" };
@@ -261,7 +270,8 @@ function modelSection() {
 
 function renderAll() { header(); verdicts(); surface(); modelToggles(); forecastChart(); modelSection(); }
 
-fetch("data.json").then(r => r.json()).then(d => {
+Promise.resolve(JSON.parse(document.getElementById("nvsf-data").textContent)).then(d => {
+  if (!window.Plotly) throw new Error("the charting library did not load; reload the page");
   D = d;
   const hs = [["1", "1 day"], ["5", "5 days"], ["22", "22 days"]];
   seg("seg-series", ["VIX9D", "VIX", "VIX3M", "VIX6M"].map(s => [s, s]), "series", forecastChart);
@@ -272,5 +282,8 @@ fetch("data.json").then(r => r.json()).then(d => {
   const mq = window.matchMedia("(prefers-color-scheme: dark)");
   mq.addEventListener && mq.addEventListener("change", renderAll);
   new MutationObserver(renderAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-}).catch(e => { document.getElementById("verdicts").innerHTML = `<p class="note">Could not load the results data (${e}).</p>`; });
+}).catch(e => { document.getElementById("verdicts").innerHTML = `<p class="note">Could not show the results: ${e.message || e}</p>`; });
 </script>
+
+</body>
+</html>

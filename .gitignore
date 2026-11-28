@@ -9,4 +9,4 @@ dist/
 # Downloaded vendor data is cached locally and never committed (licensing).
 /data/*
 !/data/.gitkeep
-web/data.json
+web/build/

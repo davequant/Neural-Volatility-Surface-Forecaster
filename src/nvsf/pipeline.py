@@ -15,11 +15,17 @@ from .data.store import LocalStore
 from .evaluation.metrics import evaluate, yearly_r2
 from .evaluation.walkforward import walk_forward
 from .features import build_dataset
-from .models import HAR, LinearRidge, NeuralForecaster, RandomWalk
+from .models import HAR, LinearRidge, RandomWalk
 from .surface.builder import build_surface, grid_to_wide
 from .surface.rates import RateCurve
 
 log = logging.getLogger(__name__)
+
+
+def forecasts_dir(cfg: Config):
+    """Saved walk-forward forecasts. Committed to the repo, so the results app and
+    report can be rebuilt without retraining (they are model output, not vendor data)."""
+    return cfg.reports_dir / "forecasts"
 
 
 def make_store(cfg: Config) -> LocalStore:
@@ -108,6 +114,9 @@ def build_surface_history(cfg: Config) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- models
 def model_factories(cfg: Config, spec, quick: bool = False) -> dict:
+    # Needs PyTorch: install with `pip install -e ".[ml]"`.
+    from .models.neural import NeuralForecaster
+
     nn_cfg = dict(cfg["neural"])
     if quick:
         nn_cfg.update(n_ensemble=1, max_epochs=60, patience=8)
@@ -157,7 +166,7 @@ def run_term_structure_backtest(cfg: Config, quick: bool = False, until: str | N
         if (preds["RandomWalk"].index >= hs).sum() > 100 else None,
     }
     yearly = {f"h{h}_{s}": yearly_r2(preds, ds.Y, (h, s)) for h in ts["horizons"] for s in ["VIX"]}
-    out = cfg.cache_dir / "results"
+    out = forecasts_dir(cfg)
     out.mkdir(parents=True, exist_ok=True)
     if not until:
         for m, p in preds.items():

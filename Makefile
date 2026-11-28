@@ -4,7 +4,7 @@ VENV := .venv
 BIN := $(VENV)/bin
 TORCH_INDEX ?= https://download.pytorch.org/whl/cpu
 
-.PHONY: all setup data snapshot backtest report quick dashboard notebook web test lint clean
+.PHONY: all setup data snapshot backtest report quick app dashboard notebook web test lint clean
 
 all: setup data snapshot backtest   ## setup + download + today's snapshot + full backtest
 
@@ -13,7 +13,7 @@ $(BIN)/nvsf:
 	$(BIN)/pip install --upgrade pip
 	# CPU-only PyTorch keeps the install small; GPU is not needed for these model sizes.
 	$(BIN)/pip install torch --index-url $(TORCH_INDEX)
-	$(BIN)/pip install -e ".[dev,app]"
+	$(BIN)/pip install -e ".[dev,app,ml]"
 
 setup: $(BIN)/nvsf                  ## create .venv and install the package
 
@@ -33,21 +33,23 @@ quick: setup                        ## fast smoke run of the whole pipeline (~1 
 	$(BIN)/nvsf download
 	$(BIN)/nvsf backtest --quick
 
-dashboard: setup                    ## interactive Streamlit dashboard at http://localhost:8501
+app: setup                          ## Streamlit app (results page + dashboard) at http://localhost:8501
 	$(BIN)/nvsf dashboard
+
+dashboard: app
 
 notebook: setup                     ## re-run the research walkthrough notebook in place
 	$(BIN)/jupyter nbconvert --to notebook --execute --inplace notebooks/research_walkthrough.ipynb
 
-web: setup                          ## static results page at http://localhost:8000
-	$(BIN)/python scripts/export_web_data.py web/data.json
-	cd web && ../$(BIN)/python -m http.server 8000
+web: setup                          ## static results page -> web/build/index.html, served at http://localhost:8000
+	$(BIN)/python scripts/build_results_page.py web/build/index.html
+	cd web/build && ../../$(BIN)/python -m http.server 8000
 
 test: setup                         ## offline unit tests
 	$(BIN)/pytest
 
 lint: setup
-	$(BIN)/ruff check src tests scripts app
+	$(BIN)/ruff check src tests scripts pages streamlit_app.py
 
 clean:
 	rm -rf $(VENV) build *.egg-info

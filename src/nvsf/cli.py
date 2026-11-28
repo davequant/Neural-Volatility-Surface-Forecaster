@@ -63,7 +63,7 @@ def cmd_dashboard(cfg, args):
 
     from .config import REPO_ROOT
 
-    app = REPO_ROOT / "app" / "dashboard.py"
+    app = REPO_ROOT / "streamlit_app.py"
     return subprocess.call([sys.executable, "-m", "streamlit", "run", str(app)])
 
 

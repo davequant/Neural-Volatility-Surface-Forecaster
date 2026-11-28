@@ -9,7 +9,6 @@ from nvsf import viz
 from nvsf.config import load_config
 from nvsf.results import load_results, load_surface, snapshot_paths
 
-st.set_page_config(page_title="Neural Vol Surface Forecaster", layout="wide")
 cfg = load_config()
 
 

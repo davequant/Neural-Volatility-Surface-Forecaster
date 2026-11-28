@@ -49,7 +49,7 @@ test: setup                         ## offline unit tests
 	$(BIN)/pytest
 
 lint: setup
-	$(BIN)/ruff check src tests scripts pages streamlit_app.py
+	$(BIN)/ruff check src tests scripts views streamlit_app.py
 
 clean:
 	rm -rf $(VENV) build *.egg-info

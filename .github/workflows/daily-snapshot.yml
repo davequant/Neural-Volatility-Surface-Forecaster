@@ -1,7 +1,9 @@
-# Builds the option-surface history automatically: every US trading-day evening
-# it downloads the SPX chain from Yahoo Finance and commits the raw snapshot to
-# the `data-snapshots` branch (never to main). Keep this repository private:
-# vendor data is for personal research use.
+# Runs every US trading-day evening:
+#  1. records the live forecast track record (model output only) and commits it to main,
+#     where the app reads it; see src/nvsf/track.py;
+#  2. downloads the SPX chain from Yahoo Finance and commits the raw snapshot to the
+#     `data-snapshots` branch (never to main). Keep this repository private: vendor data
+#     is for personal research use.
 name: Daily option snapshot
 
 on:
@@ -38,8 +40,27 @@ jobs:
             git reset -q
           fi
       - name: Take snapshot
+        id: snap
         run: nvsf snapshot
+      - name: Record today's live forecasts
+        if: ${{ !cancelled() }}   # still record forecasts if Yahoo's option chain failed
+        run: nvsf track
+      - name: Commit the track record to main
+        if: ${{ !cancelled() && hashFiles('reports/track_record/forecasts.csv') != '' }}
+        run: |
+          git config user.name "nvsf-bot"
+          git config user.email "actions@users.noreply.github.com"
+          cp reports/track_record/forecasts.csv "$RUNNER_TEMP/forecasts.csv"
+          git stash -u -q || true
+          git fetch origin main
+          git checkout -B main origin/main
+          mkdir -p reports/track_record
+          cp "$RUNNER_TEMP/forecasts.csv" reports/track_record/forecasts.csv
+          git add reports/track_record/forecasts.csv
+          git commit -m "Live track record $(date -u +%F)" || echo "nothing new"
+          git push origin main
       - name: Commit snapshot to data-snapshots branch
+        if: ${{ !cancelled() && steps.snap.outcome == 'success' }}
         run: |
           git config user.name "nvsf-bot"
           git config user.email "actions@users.noreply.github.com"

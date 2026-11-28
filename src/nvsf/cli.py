@@ -26,6 +26,16 @@ def cmd_build_surface(cfg, args):
     pipeline.build_surface_history(cfg)
 
 
+def cmd_history(cfg, args):
+    pipeline.build_optionsdx_history(cfg, folder=args.path, workers=args.workers)
+
+
+def cmd_track(cfg, args):
+    from .track import record
+
+    record(cfg, quick=args.quick)
+
+
 def cmd_backtest(cfg, args):
     from .data.store import LocalStore
     from .evaluation.report import write_report
@@ -36,9 +46,14 @@ def cmd_backtest(cfg, args):
         res = pipeline.rebuild_report_inputs(cfg)
     else:
         res = pipeline.run_term_structure_backtest(cfg, quick=args.quick)
+    res["futures"] = pipeline.run_futures_study(cfg, res)
     surf_info = pipeline.run_surface_backtest(cfg, quick=args.quick)
     summary_path = cfg.cache_dir / "surfaces" / "surface_fit_summary.csv"
     summary = pd.read_csv(summary_path) if summary_path.exists() else None
+    if summary is not None and "source" in summary:  # latest-snapshot paragraph uses snapshots only
+        snap_summary = summary[summary.source != "optionsdx"]
+    else:
+        snap_summary = summary
     latest = None
     store = pipeline.make_store(cfg)
     snaps = [p for u in (cfg["surface"]["underlying"], cfg["surface"].get("fallback_underlying")) if u
@@ -48,7 +63,7 @@ def cmd_backtest(cfg, args):
         curve = RateCurve.from_fred(pipeline.load_rates(cfg, store), cfg["surface"]["fred_rates"],
                                     chain["quote_date"].iloc[0])
         latest = build_surface(chain, curve, cfg["surface"])
-    path = write_report(res, cfg.reports_dir, surf_info, summary, latest)
+    path = write_report(res, cfg.reports_dir, surf_info, summary, latest, snap_summary)
     log.info("report written to %s", path)
     print(res["table"].round(4).to_string())
 
@@ -84,6 +99,12 @@ def main(argv=None):
     sub.add_parser("download", help="download/refresh CBOE, FRED and Yahoo series into the local cache")
     sub.add_parser("snapshot", help="store today's option chain and rebuild the surface history")
     sub.add_parser("build-surface", help="rebuild fitted surfaces from all stored snapshots")
+    hp = sub.add_parser("history", help="build historical SPX surfaces from OptionsDX files (one-time)")
+    hp.add_argument("--path", default=None, help="folder with the OptionsDX .7z archives "
+                    "(default: [history] optionsdx_dir)")
+    hp.add_argument("--workers", type=int, default=None)
+    tp = sub.add_parser("track", help="record today's live forecasts in reports/track_record/")
+    tp.add_argument("--quick", action="store_true", help="single-seed network (for testing)")
     sub.add_parser("report", help="rebuild reports/RESULTS.md from saved forecasts (no retraining)")
     sub.add_parser("dashboard", help="open the interactive Streamlit dashboard")
     for name in ("backtest", "all"):
@@ -95,7 +116,7 @@ def main(argv=None):
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("yfinance").setLevel(logging.WARNING)
     cfg = load_config(args.config)
-    {"download": cmd_download, "snapshot": cmd_snapshot, "build-surface": cmd_build_surface,
+    {"download": cmd_download, "snapshot": cmd_snapshot, "build-surface": cmd_build_surface, "history": cmd_history, "track": cmd_track,
      "backtest": cmd_backtest, "all": cmd_all, "dashboard": cmd_dashboard, "report": cmd_report}[args.cmd](cfg, args)
     return 0
 

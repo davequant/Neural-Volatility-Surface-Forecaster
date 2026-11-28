@@ -43,6 +43,19 @@ n_ensemble = 5                # independent seeds averaged
 seed = 7
 threads = 4
 
+[history]
+# Historical SPX surfaces from OptionsDX end-of-day files (free account, manual download;
+# see README "Historical data"). Point this at the folder holding the .7z archives.
+# Leave empty to use daily snapshots only.
+optionsdx_dir = ""
+workers = 4                   # parallel processes for the one-time history build
+
+[pca]
+# Factor-model benchmark (Cont and da Fonseca 2002): principal components of the log-vol
+# levels across all series, then a direct h-step regression on the factors. Three factors
+# (level, slope/skew, curvature) is the textbook choice; it was fixed in advance, not tuned.
+n_factors = 3
+
 [ridge]
 alphas = [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]
 

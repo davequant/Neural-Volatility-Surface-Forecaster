@@ -4,7 +4,7 @@ VENV := .venv
 BIN := $(VENV)/bin
 TORCH_INDEX ?= https://download.pytorch.org/whl/cpu
 
-.PHONY: all setup data snapshot backtest report quick app dashboard notebook web test lint clean
+.PHONY: all setup data snapshot history backtest report quick app dashboard notebook web test lint clean
 
 all: setup data snapshot backtest   ## setup + download + today's snapshot + full backtest
 
@@ -22,6 +22,10 @@ data: setup                         ## download / refresh CBOE, FRED and Yahoo s
 
 snapshot: setup                     ## store today's SPX option chain and rebuild surfaces (best effort)
 	-$(BIN)/nvsf snapshot
+
+history: setup                      ## one-time: SPX surfaces 2010-2023 from OptionsDX files (OPTIONSDX=folder)
+	$(BIN)/pip install -e ".[history]"
+	$(BIN)/nvsf history $(if $(OPTIONSDX),--path "$(OPTIONSDX)",)
 
 backtest: setup                     ## full walk-forward study -> reports/RESULTS.md
 	$(BIN)/nvsf backtest

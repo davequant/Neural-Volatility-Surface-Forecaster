@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 
 import pandas as pd
+
 from .base import SeriesSource, clean_series, http_get_text
 
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={symbol}"

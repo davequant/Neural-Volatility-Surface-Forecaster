@@ -4,6 +4,11 @@ Forecasting the S&P 500 implied-volatility term structure and surface with a
 neural network, evaluated walk-forward against random-walk, HAR and linear
 benchmarks on real market data.
 
+**Live app: [neuralvol.streamlit.app](https://neuralvol.streamlit.app/)**
+([tour below](#app-tour))
+
+[![The results page of the live app](docs/images/app-streamlit-results.png)](https://neuralvol.streamlit.app/)
+
 > **Backtested results are not a guarantee of future performance.** Everything
 > below is an out-of-sample research study of forecast accuracy, not a trading
 > record. Read the [limitations](#limitations) before relying on any number.
@@ -14,6 +19,7 @@ benchmarks on real market data.
 - [Quick start](#quick-start)
 - [Results](#results)
 - [Seeing it: app, notebook, results page](#seeing-it-app-notebook-results-page)
+  - [App tour](#app-tour)
 - [Method](#method)
 - [Data](#data)
 - [Repository layout](#repository-layout)
@@ -141,13 +147,14 @@ only a few days apart.
 
 There are three ways to look at the project, all fed by the same package code:
 
-- **Streamlit app** (`make app`, entry point [`streamlit_app.py`](streamlit_app.py)).
+- **Streamlit app**, live at [neuralvol.streamlit.app](https://neuralvol.streamlit.app/)
+  or locally with `make app`, entry point [`streamlit_app.py`](streamlit_app.py)).
   Its home page is the results page: headline findings, the 3D SPX surface, a
   forecast explorer, and model tables that switch between the full sample, the
   development period and the holdout. On each start it downloads fresh CBOE,
   FRED and Yahoo data and takes an option snapshot if none is stored. The
   forecasts come from the last backtest, saved in `reports/forecasts/`. The
-  second page, *Dashboard*, has the interactive views: the surface with a
+  second page, *Dashboard* (tab at the top), has the interactive views: the surface with a
   snapshot-date slider, the term structure, forecasts with rolling error
   ratios, and model metrics.
 - **Research notebook** ([`notebooks/research_walkthrough.ipynb`](notebooks/research_walkthrough.ipynb)):
@@ -159,9 +166,75 @@ There are three ways to look at the project, all fed by the same package code:
   written as one self-contained HTML file in `web/build/` from the template
   [`web/results_page.html`](web/results_page.html).
 
+### App tour
+
+Screenshots from the app as it runs today. Every chart in the app is
+interactive: hover for values, drag to rotate the surface, and use the
+buttons to change tenor, horizon and period.
+
+**Results page.** The top of the page states the sample, the out-of-sample
+window and the holdout date, then the three findings of the backtest in plain
+words.
+
+![Results page header and findings](docs/images/app-overview.png)
+
+**Today's SPX volatility surface.** Each expiry of the latest SPX option
+snapshot is fitted with SVI and drawn as a 3D surface over moneyness and days
+to expiry. Drag to rotate it.
+
+![3D SPX implied-volatility surface](docs/images/app-surface-3d.png)
+
+**Smiles and the surface grid.** The market quotes (dots) next to the SVI fits
+(lines) for a few expiries, and the surface read off at fixed tenors and
+deltas.
+
+![Volatility smiles and tenor-by-delta grid](docs/images/app-smiles-grid.png)
+
+**Forecast explorer.** Pick a tenor and a horizon to see each model's
+out-of-sample forecast against what actually happened.
+
+![Forecast explorer](docs/images/app-forecasts.png)
+
+**Model comparison.** Out-of-sample R² against the random walk for every
+model and tenor, with Diebold-Mariano significance, the neural-vs-HAR test,
+and the results split by market regime. The period buttons switch between the
+full sample, the development period and the 2021+ holdout.
+
+![Model comparison charts and tables](docs/images/app-model-comparison.png)
+
+**Dashboard: overview.** The *Dashboard* tab has the same results as separate
+views, picked from the sidebar.
+
+![Dashboard overview](docs/images/dashboard-overview.png)
+
+**Dashboard: vol surface.** The fitted surface with its fit-quality and
+no-arbitrage checks, plus the smiles and a heatmap below it.
+
+![Dashboard volatility surface](docs/images/dashboard-vol-surface.png)
+
+**Dashboard: term structure.** The VIX9D/VIX/VIX3M/VIX6M curve today against a
+month and a year ago, and its full history.
+
+![Dashboard term structure](docs/images/dashboard-term-structure.png)
+
+**Dashboard: forecasts.** Forecast against realised for any tenor, horizon,
+set of models and date range, plus the rolling error ratio against the random
+walk.
+
+![Dashboard forecasts](docs/images/dashboard-forecasts.png)
+
+**Dashboard: model comparison.** R² against the random walk for the chosen
+horizon, with the full table of RMSE, MAE, R² and the Diebold-Mariano p-value
+against HAR for every model and tenor.
+
+![Dashboard model comparison](docs/images/dashboard-model-comparison.png)
+
 ### Putting the app online (Streamlit Community Cloud)
 
-This takes a one-time setup in your Streamlit account (free):
+The project's own copy runs at
+[neuralvol.streamlit.app](https://neuralvol.streamlit.app/) and redeploys on
+every push to `main`. To run your own copy, it takes a one-time setup in your
+Streamlit account (free):
 
 1. Sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub and
    allow it to access this repository. Private repositories are supported.
@@ -268,7 +341,7 @@ src/nvsf/
   evaluation/               walk-forward engine, metrics and DM tests, report writer
   viz.py, results.py        Plotly figures and result loaders shared by dashboard, notebook and page
   pipeline.py, cli.py       the `nvsf` command
-streamlit_app.py            Streamlit app (results page); pages/ holds the dashboard page
+streamlit_app.py            Streamlit app (results page); views/ holds the dashboard page
 notebooks/                  research walkthrough (narrative, calls the package)
 web/results_page.html       results page template (filled by src/nvsf/webpage.py)
 reports/forecasts/          saved walk-forward forecasts used by the app and report

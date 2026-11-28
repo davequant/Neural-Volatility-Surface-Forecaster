@@ -1,0 +1,4 @@
+# Used by Streamlit Community Cloud. Installs the package without PyTorch:
+# the app only displays saved results; retraining needs `pip install -e ".[ml]"`.
+-e .
+streamlit>=1.40

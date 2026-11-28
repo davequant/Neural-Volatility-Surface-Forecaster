@@ -85,3 +85,47 @@ class LinearRidge(Forecaster):
     def predict(self, X):
         Z = (X - self.mu) / self.sd
         return np.column_stack([m.predict(Z) for m in self.models])
+
+
+class FactorAR(Forecaster):
+    """Principal-component factor model of the whole curve or surface (Cont and da Fonseca 2002).
+
+    The log-vol levels of every series are compressed into ``n_factors`` principal components
+    (typically level, slope/skew and curvature), fitted on the training window only. Each
+    target is then forecast by a direct h-step regression on the factor values at t. This is
+    the multi-step projection form of a VAR(1) on the factors: one regression per (horizon,
+    series), so the walk-forward's target masking applies unchanged.
+    """
+
+    name = "PCA"
+
+    def __init__(self, spec, n_factors: int = 3):
+        super().__init__(spec)
+        self.n_factors = n_factors
+
+    def _levels(self, X):
+        idx = [self.spec.har_idx[s][0] for s in self.spec.series]
+        return X[:, idx]
+
+    def _factors(self, X):
+        return (self._levels(X) - self.mu) @ self.load
+
+    def fit(self, X, Y):
+        Lv = self._levels(X)
+        self.mu = Lv.mean(0)
+        _, _, vt = np.linalg.svd(Lv - self.mu, full_matrices=False)
+        k = min(self.n_factors, vt.shape[0])
+        self.load = vt[:k].T
+        F = self._factors(X)
+        self.coefs = []
+        for j in range(Y.shape[1]):
+            ok = ~np.isnan(Y[:, j])
+            A = np.column_stack([np.ones(ok.sum()), F[ok]])
+            beta, *_ = np.linalg.lstsq(A, Y[ok, j], rcond=None)
+            self.coefs.append(beta)
+        return self
+
+    def predict(self, X):
+        F = self._factors(X)
+        A = np.column_stack([np.ones(len(F)), F])
+        return np.column_stack([A @ b for b in self.coefs])

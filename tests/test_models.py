@@ -29,3 +29,27 @@ def test_neural_ignores_masked_targets(synthetic_panel):
     m = NeuralForecaster(ds.spec, hidden=[8], n_ensemble=1, max_epochs=20, patience=5, threads=1)
     p = m.fit(X, Y).predict(X)
     assert np.isfinite(p).all() and np.abs(p).max() < 1e-2
+
+
+def test_factor_model_recovers_mean_reversion_of_the_level():
+    import numpy as np
+    import pandas as pd
+
+    from nvsf.features import build_dataset
+    from nvsf.models import FactorAR
+
+    rng = np.random.default_rng(1)
+    n = 1500
+    lvl = np.zeros(n)
+    for t in range(1, n):  # AR(1) common level, strongly mean-reverting
+        lvl[t] = 0.9 * lvl[t - 1] + rng.normal(0, 0.05)
+    base = np.log(0.2) + lvl
+    levels = pd.DataFrame({f"S{i}": 100 * np.exp(base + 0.02 * i + rng.normal(0, 0.002, n))
+                           for i in range(4)}, index=pd.bdate_range("2015-01-01", periods=n))
+    ds = build_dataset(levels, [1, 5])
+    m = FactorAR(ds.spec, n_factors=2).fit(ds.X.to_numpy()[:1000], ds.Y.to_numpy()[:1000])
+    pred = m.predict(ds.X.to_numpy()[1000:-5])
+    actual = ds.Y.to_numpy()[1000:-5]
+    j = list(ds.Y.columns).index((5, "S0"))
+    r2 = 1 - np.mean((pred[:, j] - actual[:, j]) ** 2) / np.mean(actual[:, j] ** 2)
+    assert r2 > 0.2  # beats the random walk on a mean-reverting level

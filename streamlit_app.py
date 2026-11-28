@@ -40,7 +40,7 @@ def results_page() -> None:
     st.markdown("<style>.block-container{padding:0.5rem 0.5rem 0 0.5rem;max-width:100%}"
                 "header[data-testid='stHeader']{background:transparent}</style>", unsafe_allow_html=True)
     try:
-        components.html(page_html(), height=3900, scrolling=True)
+        components.html(page_html(), height=6600, scrolling=True)
     except Exception as e:
         st.error(f"The results could not be built: {e}")
 

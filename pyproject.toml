@@ -23,7 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=7", "ruff>=0.4"]
 ml = ["torch>=2.1"]
-app = ["streamlit>=1.40", "jupyter>=1.0", "nbconvert>=7", "ipykernel>=6"]
+app = ["streamlit>=1.46", "jupyter>=1.0", "nbconvert>=7", "ipykernel>=6"]
 
 [project.scripts]
 nvsf = "nvsf.cli:main"

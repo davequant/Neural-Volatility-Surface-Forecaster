@@ -1,0 +1,16 @@
+=== wide_drop: {'hidden': [128, 64], 'dropout': 0.3, 'weight_decay': 0.001}  (dev-period OOS R^2 vs RW, %)
+model        HAR  Neural  RandomWalk  Ridge
+h  series                                  
+1  VIX      0.61   -0.99         0.0  -0.31
+   VIX3M   -0.16   -1.42         0.0  -0.01
+   VIX6M   -0.62   -0.27         0.0  -0.12
+   VIX9D    2.45    1.50         0.0   2.92
+5  VIX      4.50    2.99         0.0   2.10
+   VIX3M    0.05    0.01         0.0  -0.46
+   VIX6M   -1.43   -2.22         0.0  -1.05
+   VIX9D    9.34    8.96         0.0  11.92
+22 VIX     14.71    9.02         0.0  12.92
+   VIX3M    9.20    3.67         0.0   5.25
+   VIX6M    6.25   -0.24         0.0   1.81
+   VIX9D   22.27   15.25         0.0  22.15
+mean: {'HAR': 5.6, 'Neural': 3.02, 'RandomWalk': 0.0, 'Ridge': 4.76}

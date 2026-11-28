@@ -1,0 +1,53 @@
+# One-command entry points. `make all` sets everything up and reproduces the study.
+PY ?= python3
+VENV := .venv
+BIN := $(VENV)/bin
+TORCH_INDEX ?= https://download.pytorch.org/whl/cpu
+
+.PHONY: all setup data snapshot backtest report quick dashboard notebook web test lint clean
+
+all: setup data snapshot backtest   ## setup + download + today's snapshot + full backtest
+
+$(BIN)/nvsf:
+	$(PY) -m venv $(VENV)
+	$(BIN)/pip install --upgrade pip
+	# CPU-only PyTorch keeps the install small; GPU is not needed for these model sizes.
+	$(BIN)/pip install torch --index-url $(TORCH_INDEX)
+	$(BIN)/pip install -e ".[dev,app]"
+
+setup: $(BIN)/nvsf                  ## create .venv and install the package
+
+data: setup                         ## download / refresh CBOE, FRED and Yahoo series
+	$(BIN)/nvsf download
+
+snapshot: setup                     ## store today's SPX option chain and rebuild surfaces (best effort)
+	-$(BIN)/nvsf snapshot
+
+backtest: setup                     ## full walk-forward study -> reports/RESULTS.md
+	$(BIN)/nvsf backtest
+
+report: setup                       ## rebuild reports/RESULTS.md from saved forecasts, no retraining
+	$(BIN)/nvsf report
+
+quick: setup                        ## fast smoke run of the whole pipeline (~1 min)
+	$(BIN)/nvsf download
+	$(BIN)/nvsf backtest --quick
+
+dashboard: setup                    ## interactive Streamlit dashboard at http://localhost:8501
+	$(BIN)/nvsf dashboard
+
+notebook: setup                     ## re-run the research walkthrough notebook in place
+	$(BIN)/jupyter nbconvert --to notebook --execute --inplace notebooks/research_walkthrough.ipynb
+
+web: setup                          ## static results page at http://localhost:8000
+	$(BIN)/python scripts/export_web_data.py web/data.json
+	cd web && ../$(BIN)/python -m http.server 8000
+
+test: setup                         ## offline unit tests
+	$(BIN)/pytest
+
+lint: setup
+	$(BIN)/ruff check src tests scripts app
+
+clean:
+	rm -rf $(VENV) build *.egg-info

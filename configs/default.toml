@@ -1,0 +1,58 @@
+# Default research configuration. Every run of `nvsf` reads this file
+# (or the one passed with --config). Change values here, not in code.
+
+[data]
+cache_dir = "data"            # local cache for downloaded series and option snapshots
+refresh_hours = 12            # re-download cached series older than this
+offline = false               # true: never touch the network, use cache only
+
+[term_structure]
+# CBOE VIX-family indices: model-free 30-day-style implied vols at different tenors.
+tenors = ["VIX9D", "VIX", "VIX3M", "VIX6M"]
+tenor_days = [9, 30, 91, 182]
+exogenous_indices = ["SKEW"]
+underlying_price = "^GSPC"    # yfinance symbol for SPX history (realized-vol features)
+start = "2011-01-04"          # first day all four tenors exist (VIX9D starts 2011-01-04)
+horizons = [1, 5, 22]         # forecast horizons in trading days
+
+[walkforward]
+initial_train_days = 756      # ~3 years before the first out-of-sample forecast
+refit_every = 21              # refit every model every ~month, same schedule for all models
+expanding = true              # expanding (true) or rolling (false) training window
+rolling_window_days = 1512    # used only when expanding = false
+# Research protocol: every design choice (features, network size, regularisation)
+# was made looking only at out-of-sample results BEFORE this date. Results from
+# this date on are reported separately as the holdout.
+holdout_start = "2021-01-01"
+
+[neural]
+# Frozen after two development rounds on pre-2021 data (scripts/dev_tune.py):
+# the HAR-residual network with a small, regularised MLP scored best of 8 variants
+# on the development period. It still trailed HAR there; see README.
+residual_on_har = true
+wide = false
+hidden = [32, 16]
+dropout = 0.20
+weight_decay = 1e-3
+lr = 1e-3
+batch_size = 128
+max_epochs = 400
+patience = 25
+val_frac = 0.15               # last 15% of each training window, time-ordered, for early stopping
+n_ensemble = 5                # independent seeds averaged
+seed = 7
+threads = 4
+
+[ridge]
+alphas = [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]
+
+[surface]
+underlying = "^SPX"           # yfinance option-chain symbol (European-style SPX options)
+fallback_underlying = "SPY"
+min_days = 7
+max_days = 730
+max_rel_spread = 0.5          # drop quotes with (ask-bid)/mid above this
+grid_tenor_days = [30, 60, 91, 182, 365]
+grid_deltas = [-0.10, -0.25, 0.50, 0.25, 0.10]  # negative = put delta, 0.50 = ATM (k=0), positive = call delta
+fred_rates = { DGS1MO = 30, DGS3MO = 91, DGS6MO = 182, DGS1 = 365, DGS2 = 730 }
+min_history_days = 250        # surface backtest runs once this many daily snapshots exist

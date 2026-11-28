@@ -1,0 +1,58 @@
+# Builds the option-surface history automatically: every US trading-day evening
+# it downloads the SPX chain from Yahoo Finance and commits the raw snapshot to
+# the `data-snapshots` branch (never to main). Keep this repository private:
+# vendor data is for personal research use.
+name: Daily option snapshot
+
+on:
+  schedule:
+    - cron: "30 21 * * 1-5"   # 21:30 UTC = after the 16:15 ET option close in both EST and EDT
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e .
+      - name: Restore existing snapshots
+        run: |
+          if git ls-remote --exit-code --heads origin data-snapshots; then
+            git fetch origin data-snapshots
+            mkdir -p data
+            git --work-tree=data checkout origin/data-snapshots -- snapshots || true
+            git reset -q
+          fi
+      - name: Take snapshot
+        run: nvsf snapshot
+      - name: Commit snapshot to data-snapshots branch
+        run: |
+          git config user.name "nvsf-bot"
+          git config user.email "actions@users.noreply.github.com"
+          tmp=$(mktemp -d)
+          cp -r data/snapshots "$tmp/"
+          git fetch origin data-snapshots || true
+          if git rev-parse --verify -q origin/data-snapshots; then
+            git checkout -B data-snapshots origin/data-snapshots
+          else
+            git checkout --orphan data-snapshots
+            git rm -rfq . || true
+          fi
+          rm -rf snapshots && cp -r "$tmp/snapshots" .
+          git add snapshots
+          git commit -m "snapshot $(date -u +%F)" || echo "nothing new"
+          git push origin data-snapshots

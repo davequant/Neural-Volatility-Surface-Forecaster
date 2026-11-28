@@ -1,0 +1,276 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPX Vol Surface Forecaster</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js"></script>
+<style>
+/* Layout: a single research column; summary verdicts first, then surface, forecasts, model evidence, caveats. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #17202b; --muted: #5b6777; --line: #dde2e9;
+  --accent: #3b5bdb; --good: #1f7a4d; --warn: #b2651a; --bad: #b4232f;
+  --m-rw: #8a93a0; --m-har: #2f6fd6; --m-ridge: #2e9a5a; --m-neural: #d0343f;
+  --display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f141b; --panel: #161d27; --fg: #e6ebf1; --muted: #94a0b0; --line: #273242;
+  --accent: #7c95ff; --good: #4cc28a; --warn: #e3a35b; --bad: #f0707a;
+  --m-rw: #8f99a6; --m-har: #6ea2ff; --m-ridge: #57c486; --m-neural: #ff6b75; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f141b; --panel: #161d27; --fg: #e6ebf1; --muted: #94a0b0; --line: #273242;
+  --accent: #7c95ff; --good: #4cc28a; --warn: #e3a35b; --bad: #f0707a;
+  --m-rw: #8f99a6; --m-har: #6ea2ff; --m-ridge: #57c486; --m-neural: #ff6b75; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 56px }
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.01em }
+h1 { font-size: clamp(1.7rem, 3.4vw, 2.4rem) }
+h2 { font-size: 1.35rem }
+h3 { font-size: 1rem; font-weight: 600 }
+p { margin: 0; max-width: 70ch }
+.eyebrow { font-family: var(--mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted) }
+.lede { color: var(--muted); font-size: 1.02rem }
+header { display: grid; gap: 10px }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 22px; font-family: var(--mono); font-size: 0.8rem; color: var(--muted) }
+.facts b { color: var(--fg); font-weight: 500 }
+section { display: grid; gap: 14px; min-width: 0 }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0 }
+.verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px }
+.verdict { display: grid; gap: 8px; align-content: start }
+.pill { justify-self: start; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor }
+.pill.good { color: var(--good) } .pill.warn { color: var(--warn) } .pill.bad { color: var(--bad) }
+.verdict p { font-size: 0.93rem }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums }
+.two { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px }
+@media (max-width: 860px) { .two { grid-template-columns: 1fr } }
+.two.stack { grid-template-columns: 1fr }
+.chart { width: 100%; height: 420px }
+.chart.tall { height: 500px }
+.chart.short { height: 340px }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
+.seg button { font: 500 0.85rem var(--body); background: transparent; color: var(--fg); border: 0; padding: 6px 12px; cursor: pointer }
+.seg button + button { border-left: 1px solid var(--line) }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff }
+.seg button:focus-visible, .chk input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.label { font-size: 0.8rem; color: var(--muted) }
+.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem; cursor: pointer }
+.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block }
+.tablewrap { overflow-x: auto }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem }
+th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap }
+th:first-child, td:first-child { text-align: left }
+th { font-weight: 600; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em }
+td.best { font-weight: 600; color: var(--good) }
+td .star { color: var(--muted) }
+.note { font-size: 0.82rem; color: var(--muted) }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px }
+.stat { display: grid; gap: 2px }
+.stat .v { font-family: var(--mono); font-size: 1.15rem }
+.stat .k { font-size: 0.78rem; color: var(--muted) }
+ul.caveats { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; max-width: 80ch }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Research results · S&amp;P 500 implied volatility</span>
+    <h1>SPX Vol Surface Forecaster</h1>
+    <p class="lede">A neural network, a HAR model, a ridge regression and a random walk forecast the VIX term structure 1, 5 and 22 trading days ahead. Every forecast is out-of-sample, made walk-forward with only data available on its date.</p>
+    <div class="facts" id="facts"></div>
+  </header>
+
+  <section aria-labelledby="h-verdict">
+    <h2 id="h-verdict">What the backtest found</h2>
+    <div class="verdicts" id="verdicts"></div>
+  </section>
+
+  <section aria-labelledby="h-surface">
+    <h2 id="h-surface">Today's SPX volatility surface</h2>
+    <p class="note" id="surf-note"></p>
+    <div class="panel"><div id="surf3d" class="chart tall" role="img" aria-label="3D implied volatility surface"></div></div>
+    <div class="two">
+      <div class="panel"><h3>Smiles: market quotes and SVI fits</h3><div id="smiles" class="chart short"></div></div>
+      <div class="panel"><h3>Grid used for forecasting (implied vol %)</h3><div class="tablewrap"><table id="gridtbl"></table></div>
+        <p class="note" style="margin-top:10px">Columns are Black forward deltas. ATM is the forward-at-the-money point. The surface study forecasts this grid once 250 daily snapshots exist.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-fc">
+    <h2 id="h-fc">Forecast vs realised</h2>
+    <div class="panel" style="display:grid;gap:12px">
+      <div class="controls">
+        <span class="label">Tenor</span><div class="seg" id="seg-series"></div>
+        <span class="label">Horizon</span><div class="seg" id="seg-h"></div>
+      </div>
+      <div class="controls" id="model-toggles"></div>
+      <div id="fc" class="chart" role="img" aria-label="Forecast vs realised implied volatility"></div>
+      <p class="note">Each forecast is plotted on the date it was forecasting, so a line that lags the black line is a forecast that missed a move. Drag to zoom; double-click to reset.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-models">
+    <h2 id="h-models">Model comparison</h2>
+    <div class="controls"><span class="label">Horizon</span><div class="seg" id="seg-h2"></div>
+      <span class="label">Period</span><div class="seg" id="seg-period"></div></div>
+    <div class="two stack">
+      <div class="panel"><h3>Out-of-sample R² vs random walk (%)</h3><div id="r2" class="chart short"></div></div>
+      <div class="panel"><h3>Detail</h3><div class="tablewrap"><table id="mtbl"></table></div>
+        <p class="note" style="margin-top:10px">Stars: Diebold-Mariano test against the random walk (HLN-corrected, HAC lag h−1); * 10%, ** 5%, *** 1%. Best value per tenor in green.</p></div>
+    </div>
+    <div class="panel"><h3>By market regime (VIX tenor, R² vs random walk)</h3><div class="tablewrap"><table id="regtbl"></table></div>
+      <p class="note" style="margin-top:10px">Regimes are set from each forecast date's own closes: backwardation means VIX above VIX3M; contango days are split at a fixed VIX level of 25.</p></div>
+  </section>
+
+  <section aria-labelledby="h-caveats">
+    <h2 id="h-caveats">Read before relying on any number</h2>
+    <ul class="caveats">
+      <li>Backtested accuracy is not a guarantee of future performance, and this is not a trading record: it measures forecast error, not profit after costs.</li>
+      <li>The network design was chosen on 2014–2020 results only; 2021 onwards was held out. One early smoke run with a different, under-trained setup printed full-period numbers before that protocol existed.</li>
+      <li>The VIX indices are model-free variance-swap style vols, not tradable instruments. Turning these forecasts into VIX futures or SPX options positions would need roll, basis and cost modelling.</li>
+      <li>The surface comes from one free Yahoo Finance snapshot. Quotes are end-of-day and not synchronised across strikes, and per-expiry SVI does not enforce calendar no-arbitrage.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+const MODELS = ["RandomWalk", "HAR", "Ridge", "Neural"];
+const NAMES = { RandomWalk: "Random walk", HAR: "HAR", Ridge: "Ridge", Neural: "Neural" };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const MC = () => ({ RandomWalk: css("--m-rw"), HAR: css("--m-har"), Ridge: css("--m-ridge"), Neural: css("--m-neural") });
+const state = { series: "VIX", h: "22", h2: "22", period: "full", models: new Set(["HAR", "Neural"]) };
+let D = null;
+
+function base(extra = {}) {
+  return Object.assign({
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    font: { family: css("--body"), color: css("--fg"), size: 12 },
+    margin: { l: 52, r: 14, t: 10, b: 44 },
+    xaxis: { gridcolor: css("--line"), zerolinecolor: css("--line") },
+    yaxis: { gridcolor: css("--line"), zerolinecolor: css("--muted") },
+    legend: { orientation: "h", y: -0.18 }
+  }, extra);
+}
+const cfg = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["lasso2d", "select2d"] };
+const pct = (v, d = 1) => v == null ? "–" : (v >= 0 ? "+" : "") + (100 * v).toFixed(d) + "%";
+const stars = p => p == null ? "" : p < 0.01 ? "***" : p < 0.05 ? "**" : p < 0.1 ? "*" : "";
+
+function seg(id, opts, key, onchange) {
+  const el = document.getElementById(id);
+  el.innerHTML = "";
+  opts.forEach(([val, lab]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = lab; b.setAttribute("aria-pressed", state[key] === val);
+    b.onclick = () => { state[key] = val; [...el.children].forEach(c => c.setAttribute("aria-pressed", c === b)); onchange(); };
+    el.appendChild(b);
+  });
+}
+
+function header() {
+  const m = D.meta, s = D.surface && D.surface.summary;
+  document.getElementById("facts").innerHTML = [
+    ["Sample", `${m.sample_start} → ${m.sample_end}`], ["Out-of-sample", `${m.oos_start} on, ${m.oos_days.toLocaleString()} days`],
+    ["Refit", `every ${m.refit_every} days`], ["Holdout", `${m.holdout_start} on`], s ? ["Surface", s.quote_date] : null
+  ].filter(Boolean).map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join("");
+}
+
+function verdicts() {
+  const get = (m, h, s) => D.metrics.find(r => r.model === m && r.h === h && r.series === s);
+  const har22 = get("HAR", 22, "VIX"), nn22 = get("Neural", 22, "VIX"), nn1 = get("Neural", 1, "VIX"), har1 = get("HAR", 1, "VIX");
+  const reg = D.regimes["22"], back = reg.find(r => r.regime === "backwardation"), calm = reg.find(r => r.regime.includes("<="));
+  const worse22 = ["VIX9D", "VIX", "VIX3M", "VIX6M"].filter(s => { const r = get("Neural", 22, s); return r.dm_vs_har > 0 && r.p_vs_har < 0.05; }).length;
+  const cards = [
+    ["good", "Vol is forecastable", `At 22 days HAR cuts squared error on the VIX by <span class="num">${pct(har22.r2_vs_rw)}</span> against a random walk (p ${har22.p_vs_rw < 0.001 ? "< 0.001" : "= " + har22.p_vs_rw.toFixed(3)}). At 1 day the gain is small: <span class="num">${pct(har1.r2_vs_rw)}</span>.`],
+    ["bad", "Neural does not beat HAR", `The network scores <span class="num">${pct(nn22.r2_vs_rw)}</span> at 22 days and <span class="num">${pct(nn1.r2_vs_rw)}</span> at 1 day. Its errors are significantly larger than HAR's at 22 days on ${worse22} of 4 tenors.`],
+    ["warn", "The edge is in stress", `After spikes (backwardation) HAR's 22-day R² is <span class="num">${pct(back.HAR)}</span>. In calm contango markets it is <span class="num">${pct(calm.HAR)}</span>. Most of the signal is mean reversion.`]
+  ];
+  document.getElementById("verdicts").innerHTML = cards.map(([c, t, p]) =>
+    `<div class="panel verdict"><span class="pill ${c}">${t}</span><p>${p}</p></div>`).join("");
+}
+
+function surface() {
+  const S = D.surface;
+  if (!S) { document.getElementById("surf-note").textContent = "No option snapshot stored yet."; return; }
+  const s = S.summary;
+  document.getElementById("surf-note").innerHTML = `SPX on ${s.quote_date} (spot <span class="num">${s.spot.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>): ${s.n_expiries} expiries and ${s.n_quotes.toLocaleString()} out-of-the-money quotes, each expiry fitted with raw SVI. Median fit error <span class="num">${s.median_fit_rmse_volpts.toFixed(2)}</span> vol points; butterfly-arbitrage flags ${s.butterfly_violations}; calendar flags ${s.calendar_violations} of ${s.n_expiries - 1} expiry pairs in the 10-delta range.`;
+  Plotly.react("surf3d", [{ type: "surface", x: S.k, y: S.days, z: S.z, colorscale: "Viridis", colorbar: { title: { text: "IV %" }, thickness: 12 },
+    hovertemplate: "ln(K/F) %{x:.2f}<br>%{y:.0f} days<br>IV %{z:.1f}%<extra></extra>" }],
+    base({ margin: { l: 0, r: 0, t: 0, b: 0 }, scene: {
+      xaxis: { title: { text: "log-moneyness ln(K/F)" }, gridcolor: css("--line") },
+      yaxis: { title: { text: "days to expiry" }, gridcolor: css("--line") },
+      zaxis: { title: { text: "implied vol %" }, gridcolor: css("--line") },
+      camera: { eye: { x: 1.55, y: -1.55, z: 0.75 } } } }), cfg);
+  const pal = ["#4c6ef5", "#e8590c", "#2b8a3e", "#c2255c", "#7048e8", "#0c8599", "#a07100"];
+  const tr = [];
+  S.smiles.forEach((x, i) => {
+    tr.push({ x: x.k, y: x.iv, mode: "markers", marker: { size: 3.5, color: pal[i % 7], opacity: 0.45 }, legendgroup: x.label, showlegend: false, hoverinfo: "skip" });
+    tr.push({ x: x.fit_k, y: x.fit_iv, mode: "lines", line: { color: pal[i % 7], width: 1.6 }, name: x.label, legendgroup: x.label });
+  });
+  Plotly.react("smiles", tr, base({ xaxis: { title: { text: "ln(K/F)" }, gridcolor: css("--line") }, yaxis: { title: { text: "implied vol %" }, gridcolor: css("--line") }, legend: { font: { size: 10 }, orientation: "h", y: -0.25 } }), cfg);
+  const deltas = [...new Set(S.grid.map(g => g.delta))];
+  const dl = d => d === 0.5 ? "ATM" : `${Math.round(Math.abs(d) * 100)}Δ ${d < 0 ? "put" : "call"}`;
+  const tenors = [...new Set(S.grid.map(g => g.tenor))];
+  document.getElementById("gridtbl").innerHTML = `<thead><tr><th>Tenor</th>${deltas.map(d => `<th>${dl(d)}</th>`).join("")}</tr></thead><tbody>` +
+    tenors.map(t => `<tr><td>${t}d</td>${deltas.map(d => { const g = S.grid.find(x => x.tenor === t && x.delta === d); return `<td class="num">${g && g.iv != null ? g.iv.toFixed(1) : "–"}</td>`; }).join("")}</tr>`).join("") + "</tbody>";
+}
+
+function forecastChart() {
+  const F = D.forecasts[state.h], s = F[state.series], c = MC();
+  const tr = [{ x: F.dates, y: s.actual, name: "Realised", mode: "lines", line: { color: css("--fg"), width: 1.3 } }];
+  MODELS.filter(m => state.models.has(m)).forEach(m => tr.push({ x: F.dates, y: s[m], name: NAMES[m] + " forecast", mode: "lines", line: { color: c[m], width: 1.1 } }));
+  Plotly.react("fc", tr, base({ yaxis: { title: { text: `${state.series} (vol pts)` }, gridcolor: css("--line") },
+    xaxis: { gridcolor: css("--line"), range: ["2020-01-01", F.dates[F.dates.length - 1]], rangeslider: { visible: true, thickness: 0.07, bgcolor: css("--bg") } } }), cfg);
+}
+
+function modelToggles() {
+  const el = document.getElementById("model-toggles"), c = MC();
+  el.innerHTML = '<span class="label">Models</span>' + MODELS.map(m =>
+    `<label class="chk"><input type="checkbox" id="mt-${m}" ${state.models.has(m) ? "checked" : ""}><span class="swatch" style="background:${c[m]}"></span>${NAMES[m]}</label>`).join("");
+  MODELS.forEach(m => document.getElementById("mt-" + m).onchange = e => { e.target.checked ? state.models.add(m) : state.models.delete(m); forecastChart(); });
+}
+
+function rows() {
+  const h = +state.h2;
+  if (state.period === "full") return D.metrics.filter(r => r.h === h);
+  return D.split[state.period].filter(r => r.h === h);
+}
+
+function modelSection() {
+  const R = rows(), series = ["VIX9D", "VIX", "VIX3M", "VIX6M"], c = MC(), ms = ["HAR", "Ridge", "Neural"];
+  Plotly.react("r2", ms.map(m => ({ type: "bar", name: NAMES[m], x: series, marker: { color: c[m] },
+    y: series.map(s => { const r = R.find(x => x.model === m && x.series === s); return r ? 100 * r.r2_vs_rw : null; }),
+    hovertemplate: "%{x}: %{y:.1f}%<extra>" + NAMES[m] + "</extra>" })),
+    base({ barmode: "group", yaxis: { ticksuffix: "%", gridcolor: css("--line"), zerolinecolor: css("--muted") } }), cfg);
+  const best = {};
+  series.forEach(s => { best[s] = Math.max(...ms.map(m => (R.find(x => x.model === m && x.series === s) || {}).r2_vs_rw ?? -9)); });
+  document.getElementById("mtbl").innerHTML = `<thead><tr><th>Model</th>${series.map(s => `<th>${s}</th>`).join("")}</tr></thead><tbody>` +
+    ms.map(m => `<tr><td>${NAMES[m]}</td>${series.map(s => { const r = R.find(x => x.model === m && x.series === s);
+      return `<td class="num ${r && r.r2_vs_rw === best[s] ? "best" : ""}">${r ? pct(r.r2_vs_rw) : "–"}<span class="star">${r ? stars(r.p_vs_rw) : ""}</span></td>`; }).join("")}</tr>`).join("") +
+    `<tr><td>Neural vs HAR (DM p)</td>${series.map(s => { const r = R.find(x => x.model === "Neural" && x.series === s);
+      return `<td class="num">${r && r.p_vs_har != null ? (r.dm_vs_har > 0 ? "worse, p " : "better, p ") + r.p_vs_har.toFixed(3) : "–"}</td>`; }).join("")}</tr></tbody>`;
+  const G = D.regimes[state.h2];
+  document.getElementById("regtbl").innerHTML = `<thead><tr><th>Regime</th><th>Days</th>${ms.map(m => `<th>${NAMES[m]}</th>`).join("")}</tr></thead><tbody>` +
+    G.map(g => { const b = Math.max(...ms.map(m => g[m])); return `<tr><td>${g.regime}</td><td class="num">${g.days}</td>${ms.map(m => `<td class="num ${g[m] === b ? "best" : ""}">${pct(g[m])}</td>`).join("")}</tr>`; }).join("") + "</tbody>";
+}
+
+function renderAll() { header(); verdicts(); surface(); modelToggles(); forecastChart(); modelSection(); }
+
+fetch("data.json").then(r => r.json()).then(d => {
+  D = d;
+  const hs = [["1", "1 day"], ["5", "5 days"], ["22", "22 days"]];
+  seg("seg-series", ["VIX9D", "VIX", "VIX3M", "VIX6M"].map(s => [s, s]), "series", forecastChart);
+  seg("seg-h", hs, "h", forecastChart);
+  seg("seg-h2", hs, "h2", modelSection);
+  seg("seg-period", [["full", "2014–2026"], ["development", "Development"], ["holdout", "Holdout 2021+"]], "period", modelSection);
+  renderAll();
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+  mq.addEventListener && mq.addEventListener("change", renderAll);
+  new MutationObserver(renderAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+}).catch(e => { document.getElementById("verdicts").innerHTML = `<p class="note">Could not load the results data (${e}).</p>`; });
+</script>

@@ -27,7 +27,7 @@ def load_results(cfg: Config) -> Results:
     levels, exog, price = pipeline.load_term_structure(cfg)
     ds = build_dataset(levels, cfg["term_structure"]["horizons"], exog=exog, price=price)
     preds = {}
-    for path in sorted((cfg.cache_dir / "results").glob("preds_*.csv.gz")):
+    for path in sorted(pipeline.forecasts_dir(cfg).glob("preds_*.csv.gz")):
         p = pd.read_csv(path, index_col=0, header=[0, 1], parse_dates=True)
         p.columns = pd.MultiIndex.from_tuples([(int(h), s) for h, s in p.columns], names=["h", "series"])
         preds[path.name[len("preds_"):-len(".csv.gz")]] = p

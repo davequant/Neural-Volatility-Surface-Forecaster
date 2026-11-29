@@ -1,6 +1,6 @@
-[![NeuralVol: SPX implied-volatility surface forecasting](docs/images/neuralvol-banner.png)](https://neuralvol.streamlit.app/)
+[![VolFore: SPX implied-volatility surface forecasting](docs/images/volfore-banner.png)](https://volfore.streamlit.app/)
 
-# Neural Volatility Surface Forecaster
+# VolFore: SPX Volatility Surface Forecaster
 
 Forecasting the S&P 500 implied-volatility term structure and the full SVI
 surface with a neural network, evaluated walk-forward against random-walk, HAR,
@@ -8,7 +8,7 @@ PCA-factor and linear benchmarks on real market data, then tested for
 statistical significance, calibrated prediction ranges and economic value in
 VIX futures after costs.
 
-**Live app: [neuralvol.streamlit.app](https://neuralvol.streamlit.app/)**
+**Live app: [volfore.streamlit.app](https://volfore.streamlit.app/)**
 ([tour below](#app-tour))
 
 > **Backtested results are not a guarantee of future performance.** Everything
@@ -256,7 +256,7 @@ only a few days apart.
 
 There are three ways to look at the project, all fed by the same package code:
 
-- **Streamlit app**, live at [neuralvol.streamlit.app](https://neuralvol.streamlit.app/)
+- **Streamlit app**, live at [volfore.streamlit.app](https://volfore.streamlit.app/)
   or locally with `make app`, entry point [`streamlit_app.py`](streamlit_app.py)).
   Its home page is the results page: headline findings, the 3D SPX surface, a
   forecast explorer, model tables that switch between the full sample, the
@@ -376,7 +376,7 @@ outcome exists, scored as the days pass.
 ### Putting the app online (Streamlit Community Cloud)
 
 The project's own copy runs at
-[neuralvol.streamlit.app](https://neuralvol.streamlit.app/) and redeploys on
+[volfore.streamlit.app](https://volfore.streamlit.app/) and redeploys on
 every push to `main`. To run your own copy, it takes a one-time setup in your
 Streamlit account (free):
 
@@ -553,7 +553,7 @@ notebooks/                  research walkthrough (narrative, calls the package)
 web/results_page.html       results page template (filled by src/nvsf/webpage.py)
 reports/forecasts/          saved walk-forward forecasts, prediction ranges and futures P&L used by the app
 reports/track_record/       live forecasts committed by the nightly workflow
-docs/brand/                 generator for the NeuralVol banner
+docs/brand/                 generator for the VolFore banner
 scripts/dev_tune.py         development-period model selection (record of variants tried)
 scripts/build_results_page.py  writes the self-contained results page
 tests/                      offline tests on synthetic data, incl. leakage tests

@@ -3,379 +3,535 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>VolFore</title>
+<title>CurveCast Results</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
-<script>window.Plotly || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js"><\/script>')</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js"></script>
+<script>window.Plotly || document.write('<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"><\/script>')</script>
 <style>
-/* Layout: a single research column; summary verdicts first, then surface, forecasts, model evidence, caveats. */
+/* Layout: one research column. Verdicts, today's curve, the curve taken apart, the forecast race and its
+   tests, money after costs, the published benchmarks, then the ledger and caveats.
+   Palette: ink with violet (the curve) and pink (the premium), the two colours of the CurveCast mark. */
 :root {
-  --bg: #f6f7f9; --panel: #ffffff; --fg: #17202b; --muted: #5b6777; --line: #dde2e9;
-  --accent: #3b5bdb; --good: #1f7a4d; --warn: #b2651a; --bad: #b4232f;
-  --m-rw: #8a93a0; --m-har: #2f6fd6; --m-pca: #8a55c9; --m-ridge: #2e9a5a; --m-neural: #d0343f;
+  --bg: #f6f6fa; --panel: #ffffff; --fg: #17182a; --muted: #5d6078; --line: #dfe0ea;
+  --accent: #6d4fd8; --accent2: #c2387e; --good: #1d7a4a; --warn: #a8641a; --bad: #b4232f;
+  --c1: #6d4fd8; --c2: #c2387e; --c3: #1f7fa8; --c4: #b8860b; --c5: #2f9d6a; --c6: #8a8fa3; --c7: #d0642b;
+  --heat-neg: #c84b5a; --heat-pos: #2f8f68; --heat-mid: #f1f1f6;
   --display: "Space Grotesk", "Inter", system-ui, sans-serif;
   --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #0f141b; --panel: #161d27; --fg: #e6ebf1; --muted: #94a0b0; --line: #273242;
-  --accent: #7c95ff; --good: #4cc28a; --warn: #e3a35b; --bad: #f0707a;
-  --m-rw: #8f99a6; --m-har: #6ea2ff; --m-pca: #b48cf2; --m-ridge: #57c486; --m-neural: #ff6b75; color-scheme: dark } }
+  --bg: #0f1220; --panel: #161a2b; --fg: #e7e8f3; --muted: #9a9db8; --line: #272c44;
+  --accent: #a78bfa; --accent2: #f472b6; --good: #4cc28a; --warn: #e3a35b; --bad: #f0707a;
+  --c1: #a78bfa; --c2: #f472b6; --c3: #5fb3e0; --c4: #e6bd4c; --c5: #57d39b; --c6: #8f93ab; --c7: #f59e62;
+  --heat-neg: #d9606f; --heat-pos: #43b885; --heat-mid: #1d2236; color-scheme: dark } }
 :root[data-theme="dark"] {
-  --bg: #0f141b; --panel: #161d27; --fg: #e6ebf1; --muted: #94a0b0; --line: #273242;
-  --accent: #7c95ff; --good: #4cc28a; --warn: #e3a35b; --bad: #f0707a;
-  --m-rw: #8f99a6; --m-har: #6ea2ff; --m-pca: #b48cf2; --m-ridge: #57c486; --m-neural: #ff6b75; color-scheme: dark }
+  --bg: #0f1220; --panel: #161a2b; --fg: #e7e8f3; --muted: #9a9db8; --line: #272c44;
+  --accent: #a78bfa; --accent2: #f472b6; --good: #4cc28a; --warn: #e3a35b; --bad: #f0707a;
+  --c1: #a78bfa; --c2: #f472b6; --c3: #5fb3e0; --c4: #e6bd4c; --c5: #57d39b; --c6: #8f93ab; --c7: #f59e62;
+  --heat-neg: #d9606f; --heat-pos: #43b885; --heat-mid: #1d2236; color-scheme: dark }
 * { box-sizing: border-box }
 html, body { margin: 0 }
 [hidden] { display: none !important }
-img { max-width: 100% }
 body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 56px }
-.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px }
+.wrap { max-width: 1160px; margin: 0 auto; display: grid; gap: 34px }
 h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.01em }
 h1 { font-size: clamp(1.7rem, 3.4vw, 2.4rem) }
 h2 { font-size: 1.35rem }
 h3 { font-size: 1rem; font-weight: 600 }
-p { margin: 0; max-width: 70ch }
+p { margin: 0; max-width: 76ch }
+a { color: var(--accent) }
 .eyebrow { font-family: var(--mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted) }
 .lede { color: var(--muted); font-size: 1.02rem }
 header { display: grid; gap: 10px }
 .facts { display: flex; flex-wrap: wrap; gap: 8px 22px; font-family: var(--mono); font-size: 0.8rem; color: var(--muted) }
 .facts b { color: var(--fg); font-weight: 500 }
 section { display: grid; gap: 14px; min-width: 0 }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0 }
-.verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px }
-.verdict { display: grid; gap: 8px; align-content: start }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; display: grid; gap: 12px; align-content: start }
+.verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px }
 .pill { justify-self: start; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase;
   padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor }
 .pill.good { color: var(--good) } .pill.warn { color: var(--warn) } .pill.bad { color: var(--bad) }
-.verdict p { font-size: 0.93rem }
-.num { font-family: var(--mono); font-variant-numeric: tabular-nums }
-.two { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px }
-@media (max-width: 860px) { .two { grid-template-columns: 1fr } }
-.two.stack { grid-template-columns: 1fr }
-.chart { width: 100%; height: 420px }
-.chart.tall { height: 500px }
-.chart.short { height: 340px }
+.panel p.v { font-size: 0.93rem }
+.two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px }
+.two.even { grid-template-columns: 1fr 1fr }
+.two > * { min-width: 0 }
+@media (max-width: 860px) { .two, .two.even { grid-template-columns: 1fr } }
+.chart { width: 100%; height: 400px; overflow: hidden }
+.chart.short { height: 330px }
+.chart.tall { height: 520px }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
-.seg button { font: 500 0.85rem var(--body); background: transparent; color: var(--fg); border: 0; padding: 6px 12px; cursor: pointer }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-wrap: wrap }
+.seg button { font: 500 0.84rem var(--body); background: transparent; color: var(--fg); border: 0; padding: 6px 11px; cursor: pointer }
 .seg button + button { border-left: 1px solid var(--line) }
-.seg button[aria-pressed="true"] { background: var(--accent); color: #fff }
-.seg button:focus-visible, .chk input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-.label { font-size: 0.8rem; color: var(--muted) }
-.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem; cursor: pointer }
-.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg) }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+select { font: 500 0.85rem var(--body); background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px }
+.slider { display: inline-flex; align-items: center; gap: 8px; font-size: 0.88rem }
+.slider input { width: 160px; accent-color: var(--accent) }
 .tablewrap { overflow-x: auto }
-table { border-collapse: collapse; width: 100%; font-size: 0.88rem }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem }
 th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap }
 th:first-child, td:first-child { text-align: left }
-th { font-weight: 600; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em }
-td.best { font-weight: 600; color: var(--good) }
-td .star { color: var(--muted) }
-.note { font-size: 0.82rem; color: var(--muted) }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px }
-.stat { display: grid; gap: 2px }
-.stat .v { font-family: var(--mono); font-size: 1.15rem }
-.stat .k { font-size: 0.78rem; color: var(--muted) }
-ul.caveats { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; max-width: 80ch }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+th { font-weight: 500; color: var(--muted); font-size: 0.78rem }
+td { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 0.82rem }
+td.txt { font-family: var(--body); white-space: normal; min-width: 180px }
+td:first-child { font-family: var(--body); white-space: normal; min-width: 120px }
+.pos { color: var(--good) } .neg { color: var(--bad) } .sig { font-weight: 600 }
+.note { font-size: 0.85rem; color: var(--muted) }
+.big { font: 600 1.6rem/1.1 var(--display) }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px }
+.kv div { display: grid; gap: 2px }
+.kv span { font-size: 0.78rem; color: var(--muted) }
+ul.limits { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 84ch }
+footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 8px }
+footer ol { margin: 0; padding-left: 20px; display: grid; gap: 4px }
 </style>
 </head>
 <body>
-
 <div class="wrap">
   <header>
-    <span class="eyebrow">Research results · S&amp;P 500 implied volatility</span>
-    <h1>VolFore: SPX Volatility Surface Forecaster</h1>
-    <p class="lede">A neural network, a HAR model, a PCA factor model, a ridge regression and a random walk forecast the VIX term structure and the SPX implied-volatility surface 1, 5 and 22 trading days ahead. Every forecast is out-of-sample, made walk-forward with only data available on its date, and then tested for statistical and economic value.</p>
+    <span class="eyebrow">Fixed-income research · US Treasury curve · 1971 to today</span>
+    <h1>CurveCast: Yield Curve Deconstruction and Bond Return Forecaster</h1>
+    <p class="lede">The Treasury curve taken apart into level, slope, curvature and term premium, then thirteen models that forecast the next year's bond excess returns, raced month by month since 1990 on data that was available at the time. Every forecast is scored against the historical mean, tested for luck, turned into a trading rule after costs, and checked against the published papers.</p>
     <div class="facts" id="facts"></div>
   </header>
 
-  <section aria-labelledby="h-verdict">
-    <h2 id="h-verdict">What the backtest found</h2>
+  <section>
+    <h2>What the study found</h2>
     <div class="verdicts" id="verdicts"></div>
   </section>
 
-  <section aria-labelledby="h-surface">
-    <h2 id="h-surface">Today's SPX volatility surface</h2>
-    <p class="note" id="surf-note"></p>
-    <div class="panel"><div id="surf3d" class="chart tall" role="img" aria-label="3D implied volatility surface"></div></div>
+  <section>
+    <h2>Today's curve and the next 12 months</h2>
     <div class="two">
-      <div class="panel"><h3>Smiles: market quotes and SVI fits</h3><div id="smiles" class="chart short"></div></div>
-      <div class="panel"><h3>Grid used for forecasting (implied vol %)</h3><div class="tablewrap"><table id="gridtbl"></table></div>
-        <p class="note" style="margin-top:10px">Columns are Black forward deltas. ATM is the forward-at-the-money point. The surface study below forecasts this grid on daily history back to 2010.</p></div>
+      <div class="panel"><h3>Treasury curve</h3><div id="curve-chart" class="chart short"></div>
+        <p class="note" id="curve-note"></p></div>
+      <div class="panel"><h3>What the 10-year yield is made of</h3><div class="kv" id="tp-now"></div>
+        <p class="note">Our ACM model splits the 10-year zero yield into the average short rate investors expect over ten years and the term premium they demand on top. The NY Fed's and Kim-Wright's published estimates are shown for comparison.</p></div>
+    </div>
+    <div class="panel">
+      <h3>Forecast excess return over cash for the next 12 months</h3>
+      <div class="tablewrap"><table id="latest-table"></table></div>
+      <p class="note" id="latest-note"></p>
     </div>
   </section>
 
-  <section aria-labelledby="h-fc">
-    <h2 id="h-fc">Forecast vs realised</h2>
-    <div class="panel" style="display:grid;gap:12px">
-      <div class="controls">
-        <span class="label">Tenor</span><div class="seg" id="seg-series"></div>
-        <span class="label">Horizon</span><div class="seg" id="seg-h"></div>
-      </div>
-      <div class="controls" id="model-toggles"></div>
-      <div id="fc" class="chart" role="img" aria-label="Forecast vs realised implied volatility"></div>
-      <p class="note">Each forecast is plotted on the date it was forecasting, so a line that lags the black line is a forecast that missed a move. Drag to zoom; double-click to reset.</p>
+  <section>
+    <h2>The curve, taken apart</h2>
+    <div class="two even">
+      <div class="panel"><h3>Principal components of yields, 1 to 10 years</h3><div id="pca-load" class="chart short"></div><p class="note" id="pca-note"></p></div>
+      <div class="panel"><h3>Level, slope and curvature over time</h3><div id="pca-hist" class="chart short"></div></div>
+    </div>
+    <div class="panel"><h3>10-year term premium: our ACM model against the published series</h3><div id="tp-chart" class="chart"></div><p class="note" id="tp-note"></p></div>
+  </section>
+
+  <section>
+    <h2>The forecast race</h2>
+    <p class="note">Out-of-sample R² of each model's 12-month excess-return forecast against the historical mean (Campbell-Thompson). Positive means smaller squared errors than the historical mean. Bold cells are positive and pass the Clark-West test at 5% after a Holm adjustment for the number of models tried. Each forecast uses only data available at the time.</p>
+    <div class="panel">
+      <div class="controls"><div class="seg" id="race-period" role="group" aria-label="Period"></div></div>
+      <div id="race-chart" class="chart tall"></div>
     </div>
   </section>
 
-  <section aria-labelledby="h-models">
-    <h2 id="h-models">Model comparison</h2>
-    <div class="controls"><span class="label">Horizon</span><div class="seg" id="seg-h2"></div>
-      <span class="label">Period</span><div class="seg" id="seg-period"></div></div>
-    <div class="two stack">
-      <div class="panel"><h3>Out-of-sample R² vs random walk (%)</h3><div id="r2" class="chart short"></div></div>
-      <div class="panel"><h3>Detail</h3><div class="tablewrap"><table id="mtbl"></table></div>
-        <p class="note" style="margin-top:10px">Stars: Diebold-Mariano test against the random walk (HLN-corrected, HAC lag h−1); * 10%, ** 5%, *** 1%. Best value per tenor in green.</p></div>
+  <section>
+    <h2>When each model wins and loses</h2>
+    <p class="note">Cumulative squared error of the historical mean minus that of the model (Goyal-Welch). A rising line means the model is beating the historical mean over that stretch; a fall means it is losing.</p>
+    <div class="panel">
+      <div class="controls"><div class="seg" id="cs-mat" role="group" aria-label="Maturity"></div></div>
+      <div id="cs-chart" class="chart"></div>
     </div>
-    <div class="panel"><h3>By market regime (VIX tenor, R² vs random walk)</h3><div class="tablewrap"><table id="regtbl"></table></div>
-      <p class="note" style="margin-top:10px">Regimes are set from each forecast date's own closes: backwardation means VIX above VIX3M; contango days are split at a fixed VIX level of 25.</p></div>
+    <div class="panel">
+      <div class="controls"><div class="seg" id="fa-mat" role="group" aria-label="Maturity"></div>
+        <label class="slider" for="fa-model">Model <select id="fa-model"></select></label></div>
+      <h3>Forecast against what happened</h3><div id="fa-chart" class="chart short"></div>
+      <p class="note">The realised line is the excess return from buying the bond at that month end and holding it for a year.</p>
+    </div>
   </section>
 
-  <section aria-labelledby="h-inf" id="sec-inf">
-    <h2 id="h-inf">Which differences are real?</h2>
+  <section>
+    <h2>Data as published, not as revised</h2>
+    <div class="two even">
+      <div class="panel"><h3>Macro models since 1999-08: real-time vintages against today's revised data</h3><div id="rt-chart" class="chart short"></div>
+        <p class="note">Each month the macro factors are re-estimated from the FRED-MD vintage published that month. The revised bars use today's data for every past month, which no investor had.</p></div>
+      <div class="panel"><h3>The neural network under five random seeds</h3><div id="seed-chart" class="chart short"></div>
+        <p class="note">Average R² across maturities. The headline seed is 7, fixed before any run; the other four were run afterwards to see whether the result depends on luck in the starting weights.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Does it make money after costs?</h2>
+    <p class="note" id="ev-note"></p>
+    <div class="panel">
+      <div class="controls"><div class="seg" id="ev-period" role="group" aria-label="Period"></div><div class="seg" id="ev-metric" role="group" aria-label="Metric"></div></div>
+      <div id="ev-chart" class="chart tall"></div>
+    </div>
+    <div class="panel">
+      <div class="controls"><span class="note">Bond maturity</span><div class="seg" id="eq-mat" role="group" aria-label="Bond maturity"></div>
+        <label class="slider" for="eq-cost">Cost per unit traded <input id="eq-cost" type="range" min="0" max="20" step="0.5"> <b id="eq-cost-v"></b></label></div>
+      <h3>Growth of $1 above cash, duration timing on a constant-maturity zero</h3><div id="eq-chart" class="chart tall"></div>
+      <p class="note" id="eq-read"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>The same rules on Treasury ETFs</h2>
+    <div class="panel">
+      <div class="controls"><div class="seg" id="etf-period" role="group" aria-label="Period"></div><div class="seg" id="etf-pick" role="group" aria-label="ETF"></div></div>
+      <h3>Growth of $1 above cash, after 2 bp per unit traded</h3><div id="etf-chart" class="chart"></div>
+      <div class="tablewrap"><table id="etf-table"></table></div>
+      <p class="note">SHY, IEI, IEF and TLH use the forecast for the 2, 5, 7 and 10-year zero, scaled by the fund's duration; TLT reuses the 10-year forecast. Funds' total returns from adjusted closes, less the 3-month bill.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>A curve trade: the 2s5s10s butterfly</h2>
     <div class="two">
-      <div class="panel"><h3>Model confidence set p-values</h3><div class="tablewrap"><table id="mcstbl"></table></div>
-        <p class="note" style="margin-top:10px">Hansen, Lunde and Nason (2011), squared-error loss, block bootstrap. A model with p ≥ 0.10 (green) cannot be told apart from the best one at the 90% level.</p></div>
-      <div class="panel"><h3>Prediction ranges: how often the outcome fell inside</h3><div class="tablewrap"><table id="covtbl"></table></div>
-        <p class="note" style="margin-top:10px">Walk-forward conformal ranges: each day's range uses only forecast errors already known that day. Good ranges hit their nominal level.</p></div>
+      <div class="panel"><div id="fly-chart" class="chart short"></div></div>
+      <div class="panel"><div class="kv" id="fly-kv"></div><p class="note" id="fly-note"></p></div>
     </div>
   </section>
 
-  <section aria-labelledby="h-ss" id="sec-ss">
-    <h2 id="h-ss">Surface study: forecasting the whole smile</h2>
-    <p class="note" id="ss-note"></p>
-    <div class="controls"><span class="label">Horizon</span><div class="seg" id="seg-h3"></div>
-      <span class="label">Period</span><div class="seg" id="seg-period3"></div></div>
-    <div class="two">
-      <div class="panel"><h3>Mean R² vs random walk across surface points (%)</h3><div id="ssbar" class="chart short"></div></div>
-      <div class="panel"><h3>By surface point</h3><div class="tablewrap" style="max-height:340px;overflow-y:auto"><table id="sstbl"></table></div></div>
+  <section>
+    <h2>Compared with published results</h2>
+    <div class="panel"><h3>In-sample replications on the Fed's GSW curve</h3><div class="tablewrap"><table id="is-table"></table></div>
+      <p class="note">The papers used the CRSP Fama-Bliss bond files, which are not free. GSW yields are smoothed, which removes some of the forward-rate wiggles the Cochrane-Piazzesi factor feeds on, so lower R² here is expected; a public replication finds 0.24 on GSW against 0.31 on unsmoothed data for Cochrane-Piazzesi.</p></div>
+    <div class="two even">
+      <div class="panel"><h3>Bauer-Hamilton spanning bootstrap</h3><div class="tablewrap"><table id="bs-table"></table></div>
+        <p class="note">Does each predictor add to the first three principal components of yields by more than chance allows in samples this size? p is the share of 2,000 simulated histories, generated with no predictive power beyond those three components, that show a larger R² gain. In-sample evidence only; the race above is the out-of-sample check.</p></div>
+      <div class="panel"><h3>Diebold-Li: yield forecasts against the random walk</h3>
+        <div class="controls"><div class="seg" id="dl-sample" role="group" aria-label="Sample"></div></div>
+        <div class="tablewrap"><table id="dl-table"></table></div>
+        <p class="note">RMSE of Diebold-Li yield forecasts divided by the random walk's; below 1 is better. Diebold and Li report their model beating the random walk at 12 months over 1994-2000.</p></div>
     </div>
   </section>
 
-  <section aria-labelledby="h-tr" id="sec-tr">
-    <h2 id="h-tr">Does a better forecast make money?</h2>
-    <p class="note">Each day, every model's 22-day VIX forecast is compared with the 30-day constant-maturity VIX futures price: above it, hold one long contract for a day; below it, one short. The rule, maturity, holding period and a cost of 0.05 vol points per contract traded (rolls included) were fixed before any result was seen. P&amp;L is in VIX points per contract ($1,000 per point).</p>
-    <div class="controls"><span class="label">Period</span><div class="seg" id="seg-period4"></div></div>
-    <div class="panel"><h3>Cumulative net P&amp;L (vol points, one contract)</h3><div id="eqchart" class="chart"></div></div>
-    <div class="panel"><div class="tablewrap"><table id="trtbl"></table></div>
-      <p class="note" style="margin-top:10px">PSR: probability that the true Sharpe ratio is above zero. DSR deflates it for the number of rules tried. A mostly-short rule earns the volatility risk premium like "Always short", so compare each model with that line, not with zero.</p></div>
+  <section>
+    <h2>How good is the curve itself?</h2>
+    <div class="two even">
+      <div class="panel"><h3>Our Svensson fit to FRED's par yields: error in basis points</h3><div id="fit-chart" class="chart short"></div></div>
+      <div class="panel"><h3>Our 10-year zero minus the Fed's GSW zero (bp)</h3><div id="gap-chart" class="chart short"></div></div>
+    </div>
+    <p class="note">FRED's constant-maturity yields come from on-the-run bonds; GSW is fitted to off-the-run bonds. The gap jumps in stress (late 2008, March 2020), when investors pay up for the newest, most liquid issues.</p>
   </section>
 
-  <section aria-labelledby="h-caveats">
-    <h2 id="h-caveats">Read before relying on any number</h2>
-    <ul class="caveats">
-      <li>Backtested accuracy and backtested P&amp;L are not a guarantee of future performance. The futures test is a simulation on settlement prices with a fixed cost assumption, not a record of real trades.</li>
-      <li>The network design was chosen on 2014–2020 results only; 2021 onwards was held out. One early smoke run with a different, under-trained setup printed full-period numbers before that protocol existed.</li>
-      <li>The VIX indices are not tradable. The futures test trades the VIX futures that are, and ignores margin, financing and the size limits of real accounts.</li>
-      <li>The PCA factor model was added after the holdout had been seen once. Its settings (3 factors, the same refit schedule) were fixed a priori and never tuned, but treat its holdout numbers with that in mind.</li>
-      <li>Today's surface comes from a free Yahoo Finance snapshot; the surface history comes from OptionsDX end-of-day SPX files (2010 to 2023, with October to December 2021 missing), which do not mark AM- and PM-settled expiries apart. Quotes are end-of-day and not synchronised across strikes, and per-expiry SVI does not enforce calendar no-arbitrage.</li>
+  <section id="ledger-sec">
+    <h2>Forward track record</h2>
+    <p class="note">Each month a scheduled job re-runs every model and appends its forecasts to <code>reports/ledger.csv</code> before the outcome is known. Rows are never edited. A forecast is scored once its 12 months have passed.</p>
+    <div class="panel"><div class="tablewrap"><table id="ledger-table"></table></div></div>
+  </section>
+
+  <section>
+    <h2>Method and limitations</h2>
+    <ul class="limits">
+      <li><b>Data.</b> Zero-coupon yields from the Fed's GSW Svensson curve (1961 onward, 10 years from 1971); FRED-MD macro panel, with every vintage since 1999-08; core CPI, bills and par yields from FRED; Treasury ETFs from Yahoo Finance. All free.</li>
+      <li><b>Timing.</b> A forecast made at month end t uses curve data to t, macro data to t-1 from the vintage published in month t, and only training returns that were complete by t (bought at t-12 or earlier).</li>
+      <li><b>Fixed in advance.</b> Models, inputs and hyperparameters were set before any out-of-sample run. One change was made after the first run: today's macro regressors in the Ludvigson-Ng model are clipped to their training range, because the April-May 2020 values made the cubed factor forecast losses of over 300%.</li>
+      <li><b>Smoothed curve.</b> GSW yields are smoothed and exclude bills and on-the-run issues; the butterfly is traded on that curve, not on real bonds, so its results are an upper bound.</li>
+      <li><b>Overlapping returns.</b> Annual returns sampled monthly overlap by 11 months; tests use Newey-West errors with 12 lags. Bauer and Hamilton show that even these over-reject in small samples, hence the bootstrap.</li>
+      <li><b>Costs.</b> 0.5 to 2 bp per unit of notional traded on the zeros and 2 bp on ETFs, plus a cost sweep. Financing, margin and taxes are left out.</li>
+      <li><b>Many tests.</b> Holm adjustment across models, the deflated Sharpe ratio across every model and maturity, and a 2015+ holdout reduce luck; they don't remove it.</li>
+      <li><b>Not advice.</b> Backtested results do not guarantee future performance.</li>
     </ul>
   </section>
+
+  <footer id="foot"></footer>
 </div>
 
-<script type="application/json" id="nvsf-data">__NVSF_DATA__</script>
+<script id="data" type="application/json">__YCBR_DATA__</script>
 <script>
-const MODELS = ["RandomWalk", "HAR", "PCA", "Ridge", "Neural"];
-const NAMES = { RandomWalk: "Random walk", HAR: "HAR", PCA: "PCA factors", Ridge: "Ridge", Neural: "Neural" };
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const MC = () => ({ RandomWalk: css("--m-rw"), HAR: css("--m-har"), PCA: css("--m-pca"), Ridge: css("--m-ridge"), Neural: css("--m-neural") });
-const state = { series: "VIX", h: "22", h2: "22", period: "full", h3: "22", period3: "full", period4: "full", models: new Set(["HAR", "Neural"]) };
-let D = null;
-
-function base(extra = {}) {
-  return Object.assign({
-    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-    font: { family: css("--body"), color: css("--fg"), size: 12 },
-    margin: { l: 52, r: 14, t: 10, b: 44 },
-    xaxis: { gridcolor: css("--line"), zerolinecolor: css("--line") },
-    yaxis: { gridcolor: css("--line"), zerolinecolor: css("--muted") },
-    legend: { orientation: "h", y: -0.18 }
-  }, extra);
-}
-const cfg = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["lasso2d", "select2d"] };
-const pct = (v, d = 1) => v == null ? "–" : (v >= 0 ? "+" : "") + (100 * v).toFixed(d) + "%";
-const stars = p => p == null ? "" : p < 0.01 ? "***" : p < 0.05 ? "**" : p < 0.1 ? "*" : "";
-
-function seg(id, opts, key, onchange) {
-  const el = document.getElementById(id);
-  el.innerHTML = "";
-  opts.forEach(([val, lab]) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = lab; b.setAttribute("aria-pressed", state[key] === val);
-    b.onclick = () => { state[key] = val; [...el.children].forEach(c => c.setAttribute("aria-pressed", c === b)); onchange(); };
-    el.appendChild(b);
-  });
-}
-
-function header() {
-  const m = D.meta, s = D.surface && D.surface.summary;
-  document.getElementById("facts").innerHTML = [
-    ["Sample", `${m.sample_start} → ${m.sample_end}`], ["Out-of-sample", `${m.oos_start} on, ${m.oos_days.toLocaleString()} days`],
-    ["Refit", `every ${m.refit_every} days`], ["Holdout", `${m.holdout_start} on`], s ? ["Surface", s.quote_date] : null
-  ].filter(Boolean).map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join("");
-}
-
-function verdicts() {
-  const get = (m, h, s) => D.metrics.find(r => r.model === m && r.h === h && r.series === s);
-  const har22 = get("HAR", 22, "VIX"), nn22 = get("Neural", 22, "VIX"), nn1 = get("Neural", 1, "VIX"), har1 = get("HAR", 1, "VIX");
-  const reg = D.regimes["22"], back = reg.find(r => r.regime === "backwardation"), calm = reg.find(r => r.regime.includes("<="));
-  const worse22 = ["VIX9D", "VIX", "VIX3M", "VIX6M"].filter(s => { const r = get("Neural", 22, s); return r.dm_vs_har > 0 && r.p_vs_har < 0.05; }).length;
-  const cards = [
-    ["good", "Vol is forecastable", `At 22 days HAR cuts squared error on the VIX by <span class="num">${pct(har22.r2_vs_rw)}</span> against a random walk (p ${har22.p_vs_rw < 0.001 ? "< 0.001" : "= " + har22.p_vs_rw.toFixed(3)}). At 1 day the gain is small: <span class="num">${pct(har1.r2_vs_rw)}</span>.`],
-    ["bad", "Neural does not beat HAR", `The network scores <span class="num">${pct(nn22.r2_vs_rw)}</span> at 22 days and <span class="num">${pct(nn1.r2_vs_rw)}</span> at 1 day. Its errors are significantly larger than HAR's at 22 days on ${worse22} of 4 tenors.`],
-    ["warn", "The edge is in stress", `After spikes (backwardation) HAR's 22-day R² is <span class="num">${pct(back.HAR)}</span>. In calm contango markets it is <span class="num">${pct(calm.HAR)}</span>. Most of the signal is mean reversion.`]
-  ];
-  const T = D.futures && D.futures.tables && D.futures.tables.full;
-  if (T) {
-    const rr = n => T.find(r => r.rule === n), sh = rr("Always short"), mods = ["HAR", "PCA", "Ridge", "Neural"].map(rr).filter(Boolean);
-    const best = mods.reduce((a, b) => (b.pnl_per_year > a.pnl_per_year ? b : a));
-    const real = best.pnl_per_year > sh.pnl_per_year && best.dsr >= 0.95;
-    cards.push([real ? "good" : "bad", real ? "A tradable edge" : "No reliable trading edge", `Trading VIX futures on the 22-day forecast, the best model (${NAMES[best.rule]}) nets <span class="num">${best.pnl_per_year.toFixed(1)}</span> vol points a year per contract after costs, against <span class="num">${sh.pnl_per_year.toFixed(1)}</span> for simply staying short. Its deflated Sharpe probability is <span class="num">${(100 * best.dsr).toFixed(0)}%</span>${real ? "" : ", well short of the 95% that would show skill"}.`]);
+// Plotly measures legend text once and caches the result, so draw only after the web fonts are in
+// (or after 3 seconds without them). Otherwise names measured in the fallback font overlap once Inter arrives.
+const fontsIn = document.fonts && document.fonts.load
+  ? Promise.race([Promise.all(["400 11px Inter", "400 12px Inter", "500 12px Inter"].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3000))])
+  : Promise.resolve();
+fontsIn.catch(() => {}).then(function () {
+  const D = JSON.parse(document.getElementById("data").textContent);
+  const M = D.meta, L = M.labels, MATS = M.maturities;
+  const css = getComputedStyle(document.documentElement);
+  const tok = n => css.getPropertyValue(n).trim();
+  const PAL = ["--c1", "--c2", "--c3", "--c4", "--c5", "--c6", "--c7"].map(tok);
+  const pct = (x, d = 1) => x == null || isNaN(x) ? "–" : (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(d) + "%";
+  const f = (x, d = 2) => x == null || isNaN(x) ? "–" : (x < 0 ? "−" : "") + Math.abs(x).toFixed(d);
+  const cls = x => x == null || isNaN(x) ? "" : x > 0 ? "pos" : x < 0 ? "neg" : "";
+  const cfgP = { displayModeBar: false, responsive: true };
+  const RACE = M.main.filter(m => m !== "hist_mean");
+  const KEY = ["combo", "mlp", "fama_bliss", "cycle", "cp", "ln_macro", "acm"];
+  function layout(extra) {
+    return Object.assign({
+      paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+      font: { family: tok("--body"), color: tok("--fg"), size: 12 },
+      margin: { l: 56, r: 16, t: 10, b: 44 }, hovermode: "x unified",
+      hoverlabel: { bgcolor: tok("--panel"), bordercolor: tok("--line"), namelength: -1,
+        font: { family: tok("--body"), color: tok("--fg"), size: 12 } },
+      legend: { orientation: "h", y: -0.2, font: { size: 11 } },
+      xaxis: { gridcolor: tok("--line"), linecolor: tok("--line"), zeroline: false },
+      yaxis: { gridcolor: tok("--line"), linecolor: tok("--line"), zerolinecolor: tok("--muted") }
+    }, extra || {});
   }
-  document.getElementById("verdicts").innerHTML = cards.map(([c, t, p]) =>
-    `<div class="panel verdict"><span class="pill ${c}">${t}</span><p>${p}</p></div>`).join("");
-}
+  function seg(id, items, cur, onpick) {
+    const el = document.getElementById(id); el.innerHTML = "";
+    items.forEach(([k, label]) => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+      b.setAttribute("aria-pressed", String(k) === String(cur) ? "true" : "false");
+      b.onclick = () => { [...el.children].forEach(c => c.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); onpick(k); };
+      el.appendChild(b);
+    });
+  }
+  const sc = (m, n, p) => D.scores.find(r => r.model === m && String(r.maturity) === String(n) && r.period === p);
+  const matItems = MATS.map(n => [n, n + "y"]);
 
-function surface() {
-  const S = D.surface;
-  if (!S) { document.getElementById("surf-note").textContent = "No option snapshot stored yet."; return; }
-  const s = S.summary;
-  document.getElementById("surf-note").innerHTML = `SPX on ${s.quote_date} (spot <span class="num">${s.spot.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>): ${s.n_expiries} expiries and ${s.n_quotes.toLocaleString()} out-of-the-money ${s.prices === "last trade" ? "last-trade prices (the market was closed when the chain was downloaded, so the surface uses each option's last trade of that session)" : "quotes"}, each expiry fitted with raw SVI. Median fit error <span class="num">${s.median_fit_rmse_volpts.toFixed(2)}</span> vol points; butterfly-arbitrage flags ${s.butterfly_violations}; calendar flags ${s.calendar_violations} of ${s.n_expiries - 1} expiry pairs in the 10-delta range.`;
-  Plotly.react("surf3d", [{ type: "surface", x: S.k, y: S.days, z: S.z, colorscale: "Viridis", colorbar: { title: { text: "IV %" }, thickness: 12 },
-    hovertemplate: "ln(K/F) %{x:.2f}<br>%{y:.0f} days<br>IV %{z:.1f}%<extra></extra>" }],
-    base({ margin: { l: 0, r: 0, t: 0, b: 0 }, scene: {
-      xaxis: { title: { text: "log-moneyness ln(K/F)" }, gridcolor: css("--line") },
-      yaxis: { title: { text: "days to expiry" }, gridcolor: css("--line") },
-      zaxis: { title: { text: "implied vol %" }, gridcolor: css("--line") },
-      camera: { eye: { x: 1.55, y: -1.55, z: 0.75 } } } }), cfg);
-  const pal = ["#4c6ef5", "#e8590c", "#2b8a3e", "#c2255c", "#7048e8", "#0c8599", "#a07100"];
-  const tr = [];
-  S.smiles.forEach((x, i) => {
-    tr.push({ x: x.k, y: x.iv, mode: "markers", marker: { size: 3.5, color: pal[i % 7], opacity: 0.45 }, legendgroup: x.label, showlegend: false, hoverinfo: "skip" });
-    tr.push({ x: x.fit_k, y: x.fit_iv, mode: "lines", line: { color: pal[i % 7], width: 1.6 }, name: x.label, legendgroup: x.label });
-  });
-  Plotly.react("smiles", tr, base({ xaxis: { title: { text: "ln(K/F)" }, gridcolor: css("--line") }, yaxis: { title: { text: "implied vol %" }, gridcolor: css("--line") }, legend: { font: { size: 10 }, orientation: "h", y: -0.25 } }), cfg);
-  const deltas = [...new Set(S.grid.map(g => g.delta))];
-  const dl = d => d === 0.5 ? "ATM" : `${Math.round(Math.abs(d) * 100)}Δ ${d < 0 ? "put" : "call"}`;
-  const tenors = [...new Set(S.grid.map(g => g.tenor))];
-  document.getElementById("gridtbl").innerHTML = `<thead><tr><th>Tenor</th>${deltas.map(d => `<th>${dl(d)}</th>`).join("")}</tr></thead><tbody>` +
-    tenors.map(t => `<tr><td>${t}d</td>${deltas.map(d => { const g = S.grid.find(x => x.tenor === t && x.delta === d); return `<td class="num">${g && g.iv != null ? g.iv.toFixed(1) : "–"}</td>`; }).join("")}</tr>`).join("") + "</tbody>";
-}
+  // ---------------------------------------------------------------- header
+  document.getElementById("facts").innerHTML = [
+    ["Forecasts", M.oos_start.slice(0, 7) + " to " + M.last_forecast.slice(0, 7)],
+    ["Holdout", M.holdout_start.slice(0, 4) + " onward"], ["Curve to", M.gsw_last],
+    ["Macro vintages", M.n_vintages], ["Models vs the historical mean", RACE.length]
+  ].map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join("");
+  document.getElementById("verdicts").innerHTML = D.verdicts.map(v =>
+    `<div class="panel"><span class="pill ${v.tone}">${v.tone === "good" ? "edge" : v.tone === "warn" ? "weak" : "fails"}</span><h3>${v.title}</h3><p class="v">${v.text}</p></div>`).join("");
 
-function forecastChart() {
-  const F = D.forecasts[state.h], s = F[state.series], c = MC();
-  const tr = [{ x: F.dates, y: s.actual, name: "Realised", mode: "lines", line: { color: css("--fg"), width: 1.3 } }];
-  MODELS.filter(m => state.models.has(m)).forEach(m => tr.push({ x: F.dates, y: s[m], name: NAMES[m] + " forecast", mode: "lines", line: { color: c[m], width: 1.1 } }));
-  Plotly.react("fc", tr, base({ yaxis: { title: { text: `${state.series} (vol pts)` }, gridcolor: css("--line") },
-    xaxis: { gridcolor: css("--line"), range: ["2020-01-01", F.dates[F.dates.length - 1]], rangeslider: { visible: true, thickness: 0.07, bgcolor: css("--bg") } } }), cfg);
-}
+  // ---------------------------------------------------------------- today
+  (function () {
+    const C = D.curve; if (!C) return;
+    const yrs = C.maturities;
+    const tr = [
+      { x: yrs, y: C.par_year_ago, name: "Par, a year ago", mode: "lines+markers", line: { color: PAL[5], dash: "dot", width: 1.5 }, marker: { size: 5 } },
+      { x: yrs, y: C.par_month_ago, name: "Par, a month ago", mode: "lines+markers", line: { color: PAL[2], width: 1.5 }, marker: { size: 5 } },
+      { x: C.grid, y: C.gsw_zero, name: "Fed GSW zero, " + C.gsw_as_of, mode: "lines", line: { color: PAL[1], width: 2, dash: "dash" } },
+      { x: C.grid, y: C.own_zero, name: "Our Svensson zero", mode: "lines", line: { color: PAL[0], width: 3 } },
+      { x: yrs, y: C.par, name: "Par, " + C.as_of, mode: "markers", marker: { color: PAL[0], size: 9, line: { color: tok("--bg"), width: 2 } } }];
+    Plotly.newPlot("curve-chart", tr, layout({ hovermode: "closest", xaxis: { type: "log", title: "maturity (years)", tickvals: [0.083, 0.25, 0.5, 1, 2, 3, 5, 7, 10, 20, 30], ticktext: ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y"], gridcolor: tok("--line") }, yaxis: { title: "%", gridcolor: tok("--line") } }), cfgP);
+    document.getElementById("curve-note").textContent = `Par yields from FRED H.15 on ${C.as_of}; our Svensson zero curve fits them with an error of ${C.fit_rmse_bp.toFixed(1)} bp.`;
+    const T = D.term_premia, i = T.dates.length - 1;
+    const last = k => { for (let j = T[k].length - 1; j >= 0; j--) if (T[k][j] != null) return [T[k][j], T.dates[j]]; return [null, ""]; };
+    const [kw, kwd] = last("KWTP10"), [acm, acmd] = last("ACMTP10");
+    document.getElementById("tp-now").innerHTML = [
+      ["10-year zero yield", f(T.fit10[i]) + "%", T.dates[i]], ["Expected short rates", f(T.rn10[i]) + "%", "our ACM"],
+      ["Term premium", f(T.tp10[i]) + "%", "our ACM"], ["NY Fed ACM", f(acm) + "%", acmd], ["Kim-Wright", f(kw) + "%", kwd]
+    ].map(([k, v, s]) => `<div><span>${k}</span><b class="big">${v}</b><span>${s}</span></div>`).join("");
+    const rows = D.latest.rows, show = ["combo", "mlp", "cycle", "fama_bliss", "acm", "cp", "ln_macro", "hist_mean", "eh"];
+    let h = `<tr><th>Model</th>${MATS.map(n => `<th>${n}-year</th>`).join("")}<th>Holdout R² (avg)</th></tr>`;
+    show.forEach(m => { const r = rows.find(x => x.model === m); if (!r) return; const s = sc(m, "avg", "holdout");
+      h += `<tr><td>${L[m]}</td>${MATS.map(n => `<td class="${cls(r[n])}">${pct(r[n])}</td>`).join("")}<td class="${cls(s && s.r2_oos)}">${s ? pct(s.r2_oos) : "–"}</td></tr>`; });
+    document.getElementById("latest-table").innerHTML = h;
+    document.getElementById("latest-note").textContent = `Log excess return of an n-year zero bought at the ${D.latest.date} month end and held for a year, over the 1-year yield. These are model outputs, not recommendations; the R² column says how much to trust each one.`;
+  })();
 
-function modelToggles() {
-  const el = document.getElementById("model-toggles"), c = MC();
-  el.innerHTML = '<span class="label">Models</span>' + MODELS.map(m =>
-    `<label class="chk"><input type="checkbox" id="mt-${m}" ${state.models.has(m) ? "checked" : ""}><span class="swatch" style="background:${c[m]}"></span>${NAMES[m]}</label>`).join("");
-  MODELS.forEach(m => document.getElementById("mt-" + m).onchange = e => { e.target.checked ? state.models.add(m) : state.models.delete(m); forecastChart(); });
-}
+  // ---------------------------------------------------------------- deconstruction
+  (function () {
+    const P = D.pca, names = ["level", "slope", "curvature"];
+    Plotly.newPlot("pca-load", names.map((k, j) => ({ x: P.maturities, y: P["load_" + k], name: `${k} (${(P.share[j] * 100).toFixed(1)}%)`, mode: "lines+markers", line: { color: PAL[j], width: 2.5 } })),
+      layout({ xaxis: { title: "maturity (years)", gridcolor: tok("--line"), dtick: 1 }, yaxis: { title: "loading", gridcolor: tok("--line"), zerolinecolor: tok("--muted") } }), cfgP);
+    const tot = P.share.slice(0, 3).reduce((a, b) => a + b, 0);
+    document.getElementById("pca-note").textContent = `Three factors explain all but ${((1 - tot) * 100).toPrecision(2)}% of the variation in yield levels since 1971 (level alone ${(P.share[0] * 100).toFixed(1)}%). The fitted GSW curve is smooth by construction, so this overstates how simple raw bond prices are. Level moves every yield together, slope tilts the curve, curvature bends the middle.`;
+    Plotly.newPlot("pca-hist", names.map((k, j) => ({ x: P.dates, y: P[k], name: k, mode: "lines", line: { color: PAL[j], width: 1.6 } })),
+      layout({ yaxis: { title: "factor score", gridcolor: tok("--line") } }), cfgP);
+    const T = D.term_premia;
+    Plotly.newPlot("tp-chart", [
+      { x: T.dates, y: T.tp10, name: "Our ACM (re-estimated here)", line: { color: PAL[0], width: 2.4 } },
+      { x: T.dates, y: T.ACMTP10, name: "NY Fed ACM (published)", line: { color: PAL[1], width: 1.4, dash: "dot" } },
+      { x: T.dates, y: T.KWTP10, name: "Kim-Wright (FRED)", line: { color: PAL[2], width: 1.4 } }],
+      layout({ yaxis: { title: "10-year term premium, %", gridcolor: tok("--line"), zerolinecolor: tok("--muted") } }), cfgP);
+    let a = [], b = []; T.tp10.forEach((v, i) => { if (v != null && T.ACMTP10[i] != null) { a.push(v); b.push(T.ACMTP10[i]); } });
+    const ma = a.reduce((s, x) => s + x, 0) / a.length, mb = b.reduce((s, x) => s + x, 0) / b.length;
+    let cv = 0, va = 0, vb = 0, mad = 0; a.forEach((x, i) => { cv += (x - ma) * (b[i] - mb); va += (x - ma) ** 2; vb += (b[i] - mb) ** 2; mad += Math.abs(x - b[i]); });
+    document.getElementById("tp-note").textContent = `Our three-step ACM regression model, built from scratch on the GSW curve, tracks the NY Fed's published 10-year term premium with a correlation of ${(cv / Math.sqrt(va * vb)).toFixed(3)} and a mean gap of ${(mad / a.length * 100).toFixed(0)} bp over ${a.length} months. It is estimated on the full sample here; the forecast race re-estimates it every month.`;
+  })();
 
-function rows() {
-  const h = +state.h2;
-  if (state.period === "full") return D.metrics.filter(r => r.h === h);
-  return D.split[state.period].filter(r => r.h === h);
-}
+  // ---------------------------------------------------------------- race heatmap
+  // On narrow screens the heatmaps use short model names, "2y" columns and a colour bar underneath.
+  const SHORT = { eh: "Expect. hyp.", hist_mean: "Hist. mean", fama_bliss: "Fama-Bliss", campbell_shiller: "Campbell-Shiller",
+    cp: "Cochrane-Piazzesi", pca3: "PCA", diebold_li: "Diebold-Li", acm: "ACM", cycle: "Cycle factor", ln_macro: "Ludvigson-Ng",
+    enet: "Elastic net", forest: "Random forest", mlp: "Neural net", combo: "Combination" };
+  const narrow = () => document.querySelector(".wrap").clientWidth < 640;
+  const heatLayout = () => narrow()
+    ? layout({ margin: { l: 112, r: 8, t: 28, b: 44 }, hovermode: "closest", font: { family: tok("--body"), color: tok("--fg"), size: 10 },
+        xaxis: { side: "top", tickangle: 0 }, yaxis: { automargin: false } })
+    : layout({ margin: { l: 230, r: 16, t: 40, b: 20 }, hovermode: "closest", xaxis: { side: "top" }, yaxis: { automargin: true } });
+  const heatBar = title => narrow() ? { title, thickness: 10, orientation: "h", y: -0.06, yanchor: "top", len: 1 } : { title, thickness: 12 };
+  const rowName = m => narrow() ? SHORT[m] || L[m] : L[m];
+  const colName = n => n === "avg" ? (narrow() ? "Avg" : "Average") : n + (narrow() ? "y" : "-year");
+  let racePeriod = "full";
+  function race() {
+    const rows = RACE.slice().reverse(), cols = [...MATS, "avg"];
+    const z = rows.map(m => cols.map(n => { const s = sc(m, n, racePeriod); return s ? s.r2_oos * 100 : null; }));
+    const txt = rows.map(m => cols.map(n => { const s = sc(m, n, racePeriod); if (!s) return ""; const sig = s.cw_p_holm < 0.05 && s.r2_oos > 0; return (sig ? "<b>" : "") + (s.r2_oos * 100).toFixed(1) + (sig ? "</b>" : ""); }));
+    Plotly.react("race-chart", [{ type: "heatmap", z, x: cols.map(colName), y: rows.map(rowName), text: txt, texttemplate: "%{text}", textfont: { size: narrow() ? 10 : 12 }, zmid: 0, zmin: -30, zmax: 30,
+      colorscale: [[0, tok("--heat-neg")], [0.5, tok("--heat-mid")], [1, tok("--heat-pos")]], colorbar: heatBar("R² %"), hovertemplate: "%{y}<br>%{x}: %{z:.1f}%<extra></extra>" }],
+      heatLayout(), cfgP);
+  }
+  seg("race-period", ["full", "dev", "holdout", "1990s", "2000s", "zero_rates", "hikes_2022", "recession", "expansion"].filter(k => M.periods[k]).map(k => [k, M.periods[k]]), racePeriod, k => { racePeriod = k; race(); });
+  race();
 
-function modelSection() {
-  const R = rows(), series = ["VIX9D", "VIX", "VIX3M", "VIX6M"], c = MC(), ms = ["HAR", "PCA", "Ridge", "Neural"];
-  Plotly.react("r2", ms.map(m => ({ type: "bar", name: NAMES[m], x: series, marker: { color: c[m] },
-    y: series.map(s => { const r = R.find(x => x.model === m && x.series === s); return r ? 100 * r.r2_vs_rw : null; }),
-    hovertemplate: "%{x}: %{y:.1f}%<extra>" + NAMES[m] + "</extra>" })),
-    base({ barmode: "group", yaxis: { ticksuffix: "%", gridcolor: css("--line"), zerolinecolor: css("--muted") } }), cfg);
-  const best = {};
-  series.forEach(s => { best[s] = Math.max(...ms.map(m => (R.find(x => x.model === m && x.series === s) || {}).r2_vs_rw ?? -9)); });
-  document.getElementById("mtbl").innerHTML = `<thead><tr><th>Model</th>${series.map(s => `<th>${s}</th>`).join("")}</tr></thead><tbody>` +
-    ms.map(m => `<tr><td>${NAMES[m]}</td>${series.map(s => { const r = R.find(x => x.model === m && x.series === s);
-      return `<td class="num ${r && r.r2_vs_rw === best[s] ? "best" : ""}">${r ? pct(r.r2_vs_rw) : "–"}<span class="star">${r ? stars(r.p_vs_rw) : ""}</span></td>`; }).join("")}</tr>`).join("") +
-    `<tr><td>Neural vs HAR (DM p)</td>${series.map(s => { const r = R.find(x => x.model === "Neural" && x.series === s);
-      return `<td class="num">${r && r.p_vs_har != null ? (r.dm_vs_har > 0 ? "worse, p " : "better, p ") + r.p_vs_har.toFixed(3) : "–"}</td>`; }).join("")}</tr></tbody>`;
-  const G = D.regimes[state.h2];
-  document.getElementById("regtbl").innerHTML = `<thead><tr><th>Regime</th><th>Days</th>${ms.map(m => `<th>${NAMES[m]}</th>`).join("")}</tr></thead><tbody>` +
-    G.map(g => { const b = Math.max(...ms.map(m => g[m])); return `<tr><td>${g.regime}</td><td class="num">${g.days}</td>${ms.map(m => `<td class="num ${g[m] === b ? "best" : ""}">${pct(g[m])}</td>`).join("")}</tr>`; }).join("") + "</tbody>";
-}
+  // ---------------------------------------------------------------- cumulative SSE and forecast vs actual
+  let csMat = 10;
+  function cs() {
+    const C = D.cum_sse[String(csMat)];
+    Plotly.react("cs-chart", KEY.map((m, j) => ({ x: C.dates, y: C[m], name: L[m], mode: "lines", line: { color: PAL[j], width: m === "combo" || m === "mlp" ? 2.6 : 1.4 } })),
+      layout({ yaxis: { title: "cumulative SSE gain", gridcolor: tok("--line"), zerolinecolor: tok("--muted") } }), cfgP);
+  }
+  seg("cs-mat", matItems, csMat, k => { csMat = k; cs(); }); cs();
+  let faMat = 5, faModel = "combo";
+  const sel = document.getElementById("fa-model");
+  RACE.forEach(m => { const o = document.createElement("option"); o.value = m; o.textContent = L[m]; sel.appendChild(o); }); sel.value = faModel;
+  sel.onchange = () => { faModel = sel.value; fa(); };
+  function fa() {
+    const F = D.forecasts[String(faMat)];
+    Plotly.react("fa-chart", [
+      { x: F.dates, y: F.actual, name: "Realised", line: { color: PAL[5], width: 1.2 } },
+      { x: F.dates, y: F.hist_mean, name: L.hist_mean, line: { color: PAL[3], width: 1.6, dash: "dot" } },
+      { x: F.dates, y: F[faModel], name: L[faModel], line: { color: PAL[0], width: 2.2 } }],
+      layout({ yaxis: { title: "12-month log excess return", tickformat: ".0%", gridcolor: tok("--line"), zerolinecolor: tok("--muted") } }), cfgP);
+  }
+  seg("fa-mat", matItems, faMat, k => { faMat = k; fa(); }); fa();
 
-function inference() {
-  const I = D.inference;
-  if (!I) { document.getElementById("sec-inf").hidden = true; return; }
-  const ms = MODELS.filter(m => I.mcs.some(r => r[m] != null));
-  document.getElementById("mcstbl").innerHTML = `<thead><tr><th>Target</th>${ms.map(m => `<th>${NAMES[m]}</th>`).join("")}</tr></thead><tbody>` +
-    I.mcs.filter(r => ["VIX", "VIX3M"].includes(r.series)).map(r => `<tr><td>${r.h}d ${r.series}</td>${ms.map(m =>
-      `<td class="num ${r[m] >= 0.1 ? "best" : ""}">${r[m] == null ? "–" : r[m].toFixed(2)}</td>`).join("")}</tr>`).join("") + "</tbody>";
-  const C = I.coverage.filter(r => r.series === "VIX");
-  const lv = [...new Set(C.map(r => r.level))];
-  const keys = [...new Set(C.map(r => `${r.model}|${r.h}`))];
-  document.getElementById("covtbl").innerHTML = `<thead><tr><th>VIX forecast</th>${lv.map(l => `<th>${Math.round(l * 100)}% range</th>`).join("")}</tr></thead><tbody>` +
-    keys.map(k => { const [m, h] = k.split("|"); return `<tr><td>${NAMES[m]}, ${h}d</td>${lv.map(l => { const r = C.find(x => x.model === m && x.h === +h && x.level === l);
-      return `<td class="num">${r ? (100 * r.coverage).toFixed(1) + "%" : "–"}</td>`; }).join("")}</tr>`; }).join("") + "</tbody>";
-}
+  // ---------------------------------------------------------------- real time vs revised, seeds
+  (function () {
+    const cols = [...MATS, "avg"], x = cols.map(n => n === "avg" ? "Average" : n + "y");
+    const tr = [["ln_macro", "Ludvigson-Ng, real time", 0], ["ln_macro_revised", "Ludvigson-Ng, revised", 1], ["enet", "Elastic net, real time", 2], ["enet_revised", "Elastic net, revised", 3]]
+      .map(([m, name, j]) => ({ type: "bar", x, y: cols.map(n => { const s = sc(m, n, "vintages"); return s ? s.r2_oos * 100 : null; }), name, marker: { color: PAL[j], opacity: m.endsWith("revised") ? 0.55 : 1 } }));
+    Plotly.newPlot("rt-chart", tr, layout({ barmode: "group", hovermode: "closest", yaxis: { title: "R² %", gridcolor: tok("--line"), zerolinecolor: tok("--muted") } }), cfgP);
+    const seeds = ["mlp", "mlp_seed1", "mlp_seed2", "mlp_seed3", "mlp_seed4"], per = ["full", "dev", "holdout"];
+    Plotly.newPlot("seed-chart", seeds.map((m, j) => ({ type: "bar", x: per.map(p => M.periods[p]), y: per.map(p => { const s = sc(m, "avg", p); return s ? s.r2_oos * 100 : null; }), name: m === "mlp" ? "seed 7 (headline)" : "seed " + m.slice(-1), marker: { color: PAL[j] } })),
+      layout({ barmode: "group", hovermode: "closest", yaxis: { title: "R² %", gridcolor: tok("--line"), zerolinecolor: tok("--muted") } }), cfgP);
+  })();
 
-function surfaceStudy() {
-  const S = D.surface_study;
-  if (!S) { document.getElementById("sec-ss").hidden = true; return; }
-  const R = (S.periods[state.period3] || []).filter(r => r.h === +state.h3), c = MC(), ms = ["HAR", "PCA", "Ridge", "Neural"].filter(m => R.some(r => r.model === m));
-  document.getElementById("ss-note").textContent = `${S.points.length} points of the fitted SVI surface (ATM-forward and 25-delta puts and calls at each tenor), forecast with the same models, refit schedule and holdout as the VIX study. Read 25P_91d as the 25-delta put at 91 days.`;
-  const mean = m => { const v = R.filter(r => r.model === m && r.r2_vs_rw != null).map(r => r.r2_vs_rw); return v.length ? 100 * v.reduce((a, b) => a + b, 0) / v.length : null; };
-  Plotly.react("ssbar", [{ type: "bar", x: ms.map(m => NAMES[m]), y: ms.map(mean), marker: { color: ms.map(m => c[m]) },
-    hovertemplate: "%{x}: %{y:.1f}%<extra></extra>" }], base({ yaxis: { ticksuffix: "%", gridcolor: css("--line"), zerolinecolor: css("--muted") }, showlegend: false }), cfg);
-  document.getElementById("sstbl").innerHTML = `<thead><tr><th>Point</th>${ms.map(m => `<th>${NAMES[m]}</th>`).join("")}</tr></thead><tbody>` +
-    S.points.map(p => { const v = ms.map(m => (R.find(r => r.model === m && r.series === p) || {}).r2_vs_rw); const b = Math.max(...v.map(x => x ?? -9));
-      return `<tr><td>${p}</td>${v.map((x, i) => { const r = R.find(q => q.model === ms[i] && q.series === p); return `<td class="num ${x === b ? "best" : ""}">${pct(x)}<span class="star">${r ? stars(r.p_vs_rw) : ""}</span></td>`; }).join("")}</tr>`; }).join("") + "</tbody>";
-}
+  // ---------------------------------------------------------------- economic value
+  const S = M.strategy;
+  document.getElementById("ev-note").textContent = `Each month a mean-variance investor (risk aversion ${S.gamma}) puts w = forecast ÷ (${S.gamma} × variance) in one zero-coupon bond, between ${S.w_min} and ${S.w_max}, and the rest in one-month bills. Variance is the past ${S.var_window} months. Certainty-equivalent gain is the yearly return the investor would give up to switch from the historical-mean forecast to the model, after costs; positive means the model is worth having. DSR is the deflated Sharpe ratio across all ${RACE.length * MATS.length} model-maturity rules.`;
+  let evPeriod = "full", evMetric = "cer_gain";
+  function ev() {
+    const rows = RACE.slice().reverse();
+    const get = (m, n) => D.timing.find(r => r.model === m && r.maturity === n && r.period === evPeriod && r.costs === "net");
+    const z = rows.map(m => MATS.map(n => { const r = get(m, n); return r ? (evMetric === "sharpe" ? r.sharpe : evMetric === "dsr" ? r.dsr : r.cer_gain * 100) : null; }));
+    const lim = evMetric === "sharpe" ? [-0.8, 0.8, 0] : evMetric === "dsr" ? [0, 1, 0.5] : [-4, 4, 0];
+    Plotly.react("ev-chart", [{ type: "heatmap", z, x: MATS.map(colName), y: rows.map(rowName), textfont: { size: narrow() ? 10 : 12 }, texttemplate: evMetric === "cer_gain" ? "%{z:.2f}" : "%{z:.2f}", zmin: lim[0], zmax: lim[1], zmid: lim[2],
+      colorscale: [[0, tok("--heat-neg")], [0.5, tok("--heat-mid")], [1, tok("--heat-pos")]], colorbar: heatBar(evMetric === "cer_gain" ? "% a year" : ""), hovertemplate: "%{y}<br>%{x}: %{z:.2f}<extra></extra>" }],
+      heatLayout(), cfgP);
+  }
+  seg("ev-period", [["full", "1990 onward"], ["dev", "1990-2014"], ["holdout", "Holdout 2015+"]], evPeriod, k => { evPeriod = k; ev(); });
+  seg("ev-metric", [["cer_gain", "CER gain"], ["sharpe", "Net Sharpe"], ["dsr", "Deflated Sharpe"]], evMetric, k => { evMetric = k; ev(); }); ev();
+  let eqMat = 10, eqCost = Number(M.cost_bps[String(eqMat)] || 1);
+  const cs_ = document.getElementById("eq-cost"), csv = document.getElementById("eq-cost-v");
+  function eq() {
+    csv.textContent = eqCost.toFixed(1) + " bp"; cs_.value = eqCost;
+    const models = ["hist_mean", "combo", "mlp", "cycle", "fama_bliss", "cp", "eh"];
+    const tr = models.map((m, j) => { const R = D.timing_returns[m + "|" + eqMat]; if (!R) return null;
+      let acc = 0, prev = 0; const y = R.gross.map((g, i) => { const w = R.w[i]; const net = g - Math.abs(w - prev) * eqCost * 1e-4; prev = w; acc += net; return Math.exp(acc); });
+      return { x: R.dates, y, name: L[m], line: { color: m === "hist_mean" ? PAL[5] : PAL[j % 7], width: m === "combo" || m === "mlp" ? 2.4 : 1.4, dash: m === "hist_mean" ? "dot" : "solid" } }; }).filter(Boolean);
+    Plotly.react("eq-chart", tr, layout({ legend: { orientation: "h", y: -0.12, font: { size: 11 } },
+      yaxis: { type: "log", title: "growth of $1 above cash", gridcolor: tok("--line") } }), cfgP);
+    const R = D.timing_returns["mlp|" + eqMat];
+    if (R) {
+      let prev = 0, turn = 0; R.w.forEach(w => { turn += Math.abs(w - prev); prev = w; });
+      const yrs = R.w.length / 12, gross = R.gross.reduce((a, b) => a + b, 0) / yrs, drag = turn / yrs * eqCost * 1e-4;
+      document.getElementById("eq-read").textContent = `The buttons pick which zero-coupon bond is traded (its maturity), not a date range; the chart always runs ${R.dates[0]} to ${R.dates[R.dates.length - 1]}. ` +
+        `At ${eqCost.toFixed(1)} bp the neural-network rule on the ${eqMat}-year zero earns ${pct(gross - drag, 2)} a year after costs (${pct(gross, 2)} before). ` +
+        `It trades about ${(turn / yrs).toFixed(1)} times its capital a year, so 20 bp would cost about ${(turn / yrs * 0.2).toFixed(1)}% a year against a ${(gross * 100).toFixed(1)}% return before costs. ` +
+        `That is real money, but on a log scale over 36 years it moves the lines only a little; the table above shows the same rules at the base cost.`;
+    }
+  }
+  cs_.oninput = () => { eqCost = Number(cs_.value); eq(); };
+  seg("eq-mat", matItems, eqMat, k => { eqMat = k; eqCost = Number(M.cost_bps[String(k)] || 1); eq(); }); eq();
 
-function trading() {
-  const F = D.futures;
-  if (!F) { document.getElementById("sec-tr").hidden = true; return; }
-  const c = MC(), extra = { "Always short": css("--warn"), "Always long": css("--muted") };
-  const rules = MODELS.concat(["Always short", "Always long"]).filter(r => F.equity && F.equity[r]);
-  let dates = F.equity.dates, idx = dates.map((_, i) => i);
-  const hs = D.meta.holdout_start;
-  if (state.period4 === "development") idx = idx.filter(i => dates[i] < hs);
-  if (state.period4 === "holdout") idx = idx.filter(i => dates[i] >= hs);
-  const tr = rules.map(r => { const y = F.equity[r], y0 = idx.length && idx[0] > 0 ? (y[idx[0] - 1] ?? 0) : 0;
-    return { x: idx.map(i => dates[i]), y: idx.map(i => y[i] == null ? null : y[i] - y0), name: NAMES[r] || r, mode: "lines",
-      line: { color: c[r] || extra[r], width: r.startsWith("Always") ? 1.4 : 1.2, dash: r.startsWith("Always") ? "dot" : "solid" } }; });
-  Plotly.react("eqchart", tr, base({ yaxis: { title: { text: "vol points" }, gridcolor: css("--line"), zerolinecolor: css("--muted") } }), cfg);
-  const T = F.tables[state.period4] || [];
-  const cols = [["pnl_per_year", "Net P&L / yr", v => v.toFixed(1)], ["cost_per_year", "Costs / yr", v => v.toFixed(1)], ["sharpe", "Sharpe", v => v.toFixed(2)],
-    ["max_drawdown", "Max drawdown", v => v.toFixed(1)], ["share_long", "Time long", v => (100 * v).toFixed(0) + "%"], ["psr", "PSR", v => (100 * v).toFixed(0) + "%"], ["dsr", "DSR", v => (100 * v).toFixed(0) + "%"]];
-  const best = Math.max(...T.map(r => r.pnl_per_year));
-  document.getElementById("trtbl").innerHTML = `<thead><tr><th>Rule</th>${cols.map(x => `<th>${x[1]}</th>`).join("")}</tr></thead><tbody>` +
-    rules.map(r => T.find(x => x.rule === r)).filter(Boolean).map(r => `<tr><td>${NAMES[r.rule] || r.rule}</td>${cols.map(([k, , f]) =>
-      `<td class="num ${k === "pnl_per_year" && r[k] === best ? "best" : ""}">${r[k] == null ? "–" : f(r[k])}</td>`).join("")}</tr>`).join("") + "</tbody>";
-}
+  // ---------------------------------------------------------------- ETFs
+  let etfPeriod = "full", etfPick = "IEF";
+  function etf() {
+    const models = ["hist_mean", "combo", "mlp", "cycle", "fama_bliss", "cp", "eh"];
+    Plotly.react("etf-chart", models.map((m, j) => { const R = D.etf_returns[m + "|" + etfPick]; if (!R) return null; let acc = 0;
+      return { x: R.dates, y: R.net.map(v => Math.exp(acc += (v || 0))), name: L[m], line: { color: m === "hist_mean" ? PAL[5] : PAL[j % 7], width: m === "combo" || m === "mlp" ? 2.4 : 1.4, dash: m === "hist_mean" ? "dot" : "solid" } }; }).filter(Boolean),
+      layout({ yaxis: { title: "growth of $1", gridcolor: tok("--line") } }), cfgP);
+    let h = `<tr><th>Model</th><th>Sharpe</th><th>Buy and hold</th><th>CER gain</th><th>Turnover</th></tr>`;
+    RACE.concat(["hist_mean"]).forEach(m => { const r = D.etf.find(x => x.model === m && x.etf === etfPick && x.period === etfPeriod); if (!r) return;
+      h += `<tr><td>${L[m]}</td><td class="${cls(r.sharpe)}">${f(r.sharpe)}</td><td>${f(r.buy_hold_sharpe)}</td><td class="${cls(r.cer_gain)}">${pct(r.cer_gain, 2)}</td><td>${f(r.turnover, 1)}</td></tr>`; });
+    document.getElementById("etf-table").innerHTML = h;
+  }
+  seg("etf-period", [["full", "Full"], ["dev", "Before 2015"], ["holdout", "Holdout 2015+"]], etfPeriod, k => { etfPeriod = k; etf(); });
+  seg("etf-pick", ["SHY", "IEI", "IEF", "TLH", "TLT"].map(e => [e, e]), etfPick, k => { etfPick = k; etf(); }); etf();
 
-function renderAll() { header(); verdicts(); surface(); modelToggles(); forecastChart(); modelSection(); inference(); surfaceStudy(); trading(); }
+  // ---------------------------------------------------------------- butterfly
+  (function () {
+    const F = D.fly, s = F.stats;
+    Plotly.newPlot("fly-chart", [
+      { x: F.dates, y: F.gross, name: "Before costs", line: { color: PAL[5], width: 1.3 } },
+      { x: F.dates, y: F.net, name: "After costs", line: { color: PAL[0], width: 2.2 } }],
+      layout({ yaxis: { title: "cumulative P&L, bp of 5-year yield", gridcolor: tok("--line"), zerolinecolor: tok("--muted") } }), cfgP);
+    document.getElementById("fly-kv").innerHTML = [["Net Sharpe", f(s.sharpe_net)], ["Gross Sharpe", f(s.sharpe_gross)], ["Net bp a year", f(s.bp_per_year_net, 1)],
+      ["Holdout net Sharpe", f(s.sharpe_net_holdout)], ["Round trips", s.trades], ["Time in a trade", (s.time_in_market * 100).toFixed(0) + "%"]]
+      .map(([k, v]) => `<div><span>${k}</span><b class="big">${v}</b></div>`).join("");
+    document.getElementById("fly-note").textContent = `Each day the 5-year yield is regressed on the 2- and 10-year over the past ${M.rv.window} days, which hedges out level and slope. When the 5-year is more than ${M.rv.entry_z} standard deviations cheap or rich, the rule receives or pays it against the wings the next day, and closes at the mean or after ${M.rv.max_days} days. Costs: ${M.rv.cost_bps} bp of yield per leg per side. P&L per unit of 5-year DV01 since ${s.start}.`;
+  })();
 
-Promise.resolve(JSON.parse(document.getElementById("nvsf-data").textContent)).then(d => {
-  if (!window.Plotly) throw new Error("the charting library did not load; reload the page");
-  D = d;
-  const hs = [["1", "1 day"], ["5", "5 days"], ["22", "22 days"]];
-  seg("seg-series", ["VIX9D", "VIX", "VIX3M", "VIX6M"].map(s => [s, s]), "series", forecastChart);
-  seg("seg-h", hs, "h", forecastChart);
-  seg("seg-h2", hs, "h2", modelSection);
-  const periods = [["full", "Full"], ["development", "Development"], ["holdout", "Holdout 2021+"]];
-  seg("seg-period", periods, "period", modelSection);
-  seg("seg-h3", hs, "h3", surfaceStudy);
-  seg("seg-period3", periods, "period3", surfaceStudy);
-  seg("seg-period4", periods, "period4", trading);
-  renderAll();
-  const mq = window.matchMedia("(prefers-color-scheme: dark)");
-  mq.addEventListener && mq.addEventListener("change", renderAll);
-  new MutationObserver(renderAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-}).catch(e => { document.getElementById("verdicts").innerHTML = `<p class="note">Could not show the results: ${e.message || e}</p>`; });
+  // ---------------------------------------------------------------- published
+  (function () {
+    let h = `<tr><th>Paper</th><th>Sample</th><th>Regression</th><th>Ours (GSW)</th><th>Published</th></tr>`;
+    D.in_sample.forEach(r => { h += `<tr><td class="txt">${r.paper}</td><td>${r.sample}</td><td class="txt">${r.spec}</td><td>${f(r.r2)}</td><td>${r.published_r2 != null ? "≈" + f(r.published_r2) : "–"}</td></tr>`; });
+    document.getElementById("is-table").innerHTML = h;
+    h = `<tr><th>Predictor added to 3 yield PCs</th><th>R² gain</th><th>95% under null</th><th>p</th></tr>`;
+    D.bootstrap.forEach(r => { h += `<tr><td class="txt">${r.test}</td><td>${f(r.gain, 3)}</td><td>${f(r.boot_p95, 3)}</td><td class="${r.p_value < 0.05 ? "pos sig" : ""}">${f(r.p_value, 3)}</td></tr>`; });
+    document.getElementById("bs-table").innerHTML = h;
+    const samples = [...new Set(D.diebold_li.map(r => r.sample))]; let dls = samples[samples.length - 1];
+    function dl() { const R = D.diebold_li.filter(r => r.sample === dls), ms = [...new Set(R.map(r => r.maturity_m))];
+      let t = `<tr><th>Horizon</th>${ms.map(m => `<th>${m < 12 ? m + "m" : m / 12 + "y"}</th>`).join("")}</tr>`;
+      [1, 6, 12].forEach(hh => { t += `<tr><td>${hh} month${hh > 1 ? "s" : ""}</td>${ms.map(m => { const r = R.find(x => x.horizon === hh && x.maturity_m === m); return `<td class="${r.ratio < 1 ? "pos" : "neg"}">${f(r.ratio, 3)}</td>`; }).join("")}</tr>`; });
+      document.getElementById("dl-table").innerHTML = t; }
+    seg("dl-sample", samples.map(s => [s, s]), dls, k => { dls = k; dl(); }); dl();
+  })();
+
+  // ---------------------------------------------------------------- curve quality
+  (function () {
+    const O = D.own_curve;
+    Plotly.newPlot("fit-chart", [{ x: O.dates, y: O.rmse_bp, name: "RMSE", line: { color: PAL[0], width: 1.6 } }, { x: O.dates, y: O.max_bp, name: "Largest error", line: { color: PAL[1], width: 1, dash: "dot" } }],
+      layout({ yaxis: { title: "bp", gridcolor: tok("--line") } }), cfgP);
+    Plotly.newPlot("gap-chart", [{ x: O.dates, y: O.own10.map((v, i) => v != null && O.gsw10[i] != null ? (v - O.gsw10[i]) * 100 : null), name: "10-year", line: { color: PAL[2], width: 1.6 } },
+      { x: O.dates, y: O.own2.map((v, i) => v != null && O.gsw2[i] != null ? (v - O.gsw2[i]) * 100 : null), name: "2-year", line: { color: PAL[3], width: 1.2 } }],
+      layout({ yaxis: { title: "bp", gridcolor: tok("--line"), zerolinecolor: tok("--muted") } }), cfgP);
+  })();
+
+  // ---------------------------------------------------------------- ledger
+  (function () {
+    const Lg = D.ledger || [];
+    if (!Lg.length) { document.getElementById("ledger-table").innerHTML = "<tr><td>No entries yet. The first is written when the scheduled job runs.</td></tr>"; return; }
+    const dates = [...new Set(Lg.map(r => r.forecast_date))].sort().reverse().slice(0, 12);
+    let h = `<tr><th>Forecast month</th><th>Written</th><th>Combination, 10y</th><th>Neural net, 10y</th><th>Historical mean, 10y</th><th>Realised, 10y</th></tr>`;
+    dates.forEach(d => { const g = m => Lg.find(r => r.forecast_date === d && r.model === m && r.maturity === 10) || {};
+      h += `<tr><td>${d}</td><td>${g("combo").created || ""}</td><td>${pct(g("combo").forecast)}</td><td>${pct(g("mlp").forecast)}</td><td>${pct(g("hist_mean").forecast)}</td><td>${g("combo").actual != null ? pct(g("combo").actual) : "pending"}</td></tr>`; });
+    document.getElementById("ledger-table").innerHTML = h;
+  })();
+
+  document.getElementById("foot").innerHTML = `<div>Built ${M.generated}. Sources: Federal Reserve Board (GSW curve), Federal Reserve Bank of New York (ACM), FRED and FRED-MD (Federal Reserve Bank of St. Louis), Yahoo Finance. Research only; not investment advice.</div><ol>` +
+    D.literature.map(r => `<li>${r.authors}. <a href="${r.url}" target="_blank" rel="noopener">${r.title}</a>. ${r.journal}.</li>`).join("") + "</ol>";
+
+  // Keep every chart sized to its box. Charts drawn while the page is hidden or still being laid out
+  // (as in an embedded preview) come out at Plotly's default 700 px with their legend text stacked,
+  // so redraw each one whenever its box changes size, once fonts load, and when the page becomes visible.
+  const charts = [...document.querySelectorAll(".js-plotly-plot")];
+  const redraw = el => { if (el.offsetWidth > 0) Plotly.relayout(el, { width: el.offsetWidth, height: el.offsetHeight }); };
+  const seen = new WeakMap();
+  const ro = new ResizeObserver(es => es.forEach(e => {
+    const w = Math.round(e.contentRect.width); if (w > 0 && seen.get(e.target) !== w) { seen.set(e.target, w); redraw(e.target); } }));
+  charts.forEach(el => ro.observe(el));
+  // A full redraw re-measures legend text. Needed when the web font arrives after the first draw (as in the
+  // Streamlit app): Plotly sized each legend entry for the fallback font, so the wider names overlap.
+  const all = () => charts.forEach(el => { if (el.offsetWidth > 0) Plotly.redraw(el); });
+  if (document.fonts) {
+    if (document.fonts.ready) document.fonts.ready.then(all);
+    document.fonts.addEventListener("loadingdone", all);
+  }
+  setTimeout(all, 2000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) all(); });
+  window.addEventListener("load", all);
+  let wasNarrow = narrow();
+  // Switching between the phone and desktop heatmap layouts needs a clean redraw: an in-place update leaves
+  // the old colour bar behind and squeezes the cells.
+  const swap = () => { if (narrow() !== wasNarrow) { wasNarrow = narrow(); Plotly.purge("race-chart"); Plotly.purge("ev-chart"); race(); ev(); } };
+  window.addEventListener("resize", swap);
+  new ResizeObserver(swap).observe(document.querySelector(".wrap"));
+});
 </script>
-
 </body>
 </html>

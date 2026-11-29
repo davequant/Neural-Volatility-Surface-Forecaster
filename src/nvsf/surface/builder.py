@@ -47,6 +47,7 @@ class SurfaceResult:
     calendar_violations: int
     calendar_violations_wings: int = 0
     grid: pd.DataFrame = field(default_factory=pd.DataFrame)
+    prices: str = "mid"          # "mid" (two-sided quotes) or "last trade" (market-closed fallback)
 
     def summary(self) -> dict:
         return {
@@ -59,6 +60,7 @@ class SurfaceResult:
             "butterfly_violations": int(sum(not s.fit.butterfly_ok for s in self.slices)),
             "calendar_violations": self.calendar_violations,
             "calendar_violations_wings": self.calendar_violations_wings,
+            "prices": self.prices,
         }
 
 
@@ -109,10 +111,44 @@ def implied_forward(calls: pd.DataFrame, puts: pd.DataFrame, df: float, n: int =
     return float(np.median(m["strike"] + m["diff"] / df))
 
 
+def last_trade_quotes(chain: pd.DataFrame, half_spread: float = 0.0005) -> pd.DataFrame:
+    """Quotes rebuilt from the last trade of each contract on the quote date.
+
+    Outside market hours (weekends especially) Yahoo serves chains with no bids or asks,
+    but each contract still carries its last trade price and time. Contracts that traded
+    during the quote date's session give a usable, if less synchronised, picture of the
+    surface at that close. Contracts whose last trade is older are dropped.
+    """
+    if not {"last", "last_trade"} <= set(chain.columns):
+        return chain.iloc[0:0]
+    lt = pd.to_datetime(chain["last_trade"], utc=True, errors="coerce").dt.tz_convert("America/New_York")
+    qd = pd.to_datetime(chain["quote_date"]).dt.date
+    q = chain[(lt.dt.date == qd) & (chain["last"] > 0)].copy()
+    q["bid"], q["ask"] = q["last"] * (1 - half_spread), q["last"] * (1 + half_spread)
+    return q
+
+
 def build_surface(chain: pd.DataFrame, curve: RateCurve, cfg: dict,
                   warm: dict[pd.Timestamp, SVIParams] | None = None) -> SurfaceResult:
     """Fit one snapshot. ``warm`` maps expiry -> SVI parameters from the previous day's
-    surface; they are used as the first starting point of each fit (see ``fit_svi``)."""
+    surface; they are used as the first starting point of each fit (see ``fit_svi``).
+
+    If the two-sided quotes give fewer than ``cfg["min_slices"]`` (default 5) smiles, as
+    when the chain was downloaded while the market was closed, the surface is rebuilt
+    from the session's last trades instead and marked ``prices="last trade"``.
+    """
+    res = _build_surface(chain, curve, cfg, warm)
+    if len(res.slices) < cfg.get("min_slices", 5):
+        lt = last_trade_quotes(chain)
+        if len(lt):
+            alt = _build_surface(lt, curve, cfg, warm)
+            if len(alt.slices) > len(res.slices):
+                alt.prices = "last trade"
+                return alt
+    return res
+
+
+def _build_surface(chain, curve, cfg, warm) -> SurfaceResult:
     q = clean_quotes(chain, cfg["min_days"], cfg["max_days"], cfg["max_rel_spread"])
     quote_date = pd.Timestamp(chain["quote_date"].iloc[0])
     spot = float(chain["spot"].iloc[0])

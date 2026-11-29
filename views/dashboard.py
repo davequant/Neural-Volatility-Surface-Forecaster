@@ -86,6 +86,9 @@ elif page == "Vol surface":
     c[1].metric("Expiries fitted", summ["n_expiries"])
     c[2].metric("Median SVI fit error", f"{summ['median_fit_rmse_volpts']:.2f} vol pts")
     c[3].metric("Butterfly / calendar flags", f"{summ['butterfly_violations']} / {summ['calendar_violations']}")
+    if summ.get("prices") == "last trade":
+        st.caption("The market was closed when this chain was downloaded, so the surface is built from each "
+                   "option's last trade of that session instead of bid/ask quotes. Expect a noisier fit.")
     st.plotly_chart(viz.surface_3d(surf), width="stretch")
     a, b = st.columns(2)
     a.plotly_chart(viz.smiles(surf), width="stretch")

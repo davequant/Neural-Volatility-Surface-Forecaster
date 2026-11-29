@@ -82,3 +82,25 @@ def test_k_for_delta_survives_wild_extrapolated_wing():
         d1 = (-k + 0.5 * w) / np.sqrt(w)
         want = norm.ppf(delta) if delta > 0 else -norm.ppf(-delta)
         assert abs(d1 - want) < 1e-5
+
+
+def test_closed_market_chain_falls_back_to_last_trades():
+    """A chain with no bids (downloaded after hours) is rebuilt from that session's last trades;
+    contracts that last traded on an earlier day are left out."""
+    from nvsf.surface.builder import last_trade_quotes
+
+    chain = _synthetic_chain()
+    chain["last"] = 0.5 * (chain["bid"] + chain["ask"])
+    qd = pd.Timestamp(chain["quote_date"].iloc[0])
+    chain["last_trade"] = (qd + pd.Timedelta(hours=20)).tz_localize("UTC")      # 15:00 New York
+    stale = chain.index[::7]
+    chain.loc[stale, "last_trade"] = (qd - pd.Timedelta(days=3) + pd.Timedelta(hours=20)).tz_localize("UTC")
+    closed = chain.assign(bid=0.0, ask=0.0)
+    assert len(last_trade_quotes(closed)) == len(chain) - len(stale)
+    curve = RateCurve(np.array([30, 365]), np.array([0.04, 0.04]))
+    open_ = build_surface(chain, curve, CFG)
+    shut = build_surface(closed, curve, CFG)
+    assert open_.prices == "mid" and shut.prices == "last trade"
+    assert len(shut.slices) >= len(open_.slices) - 1
+    atm = lambda r: r.grid[(r.grid.tenor_days == 91) & (r.grid.delta == 0.5)].iv.iloc[0]  # noqa: E731
+    assert abs(atm(open_) - atm(shut)) < 0.005

@@ -14,7 +14,7 @@
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --fg: #17202b; --muted: #5b6777; --line: #dde2e9;
   --accent: #3b5bdb; --good: #1f7a4d; --warn: #b2651a; --bad: #b4232f;
-  --m-rw: #8a93a0; --m-har: #2f6fd6; --m-ridge: #2e9a5a; --m-neural: #d0343f;
+  --m-rw: #8a93a0; --m-har: #2f6fd6; --m-pca: #8a55c9; --m-ridge: #2e9a5a; --m-neural: #d0343f;
   --display: "Space Grotesk", "Inter", system-ui, sans-serif;
   --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -22,11 +22,11 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0f141b; --panel: #161d27; --fg: #e6ebf1; --muted: #94a0b0; --line: #273242;
   --accent: #7c95ff; --good: #4cc28a; --warn: #e3a35b; --bad: #f0707a;
-  --m-rw: #8f99a6; --m-har: #6ea2ff; --m-ridge: #57c486; --m-neural: #ff6b75; color-scheme: dark } }
+  --m-rw: #8f99a6; --m-har: #6ea2ff; --m-pca: #b48cf2; --m-ridge: #57c486; --m-neural: #ff6b75; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0f141b; --panel: #161d27; --fg: #e6ebf1; --muted: #94a0b0; --line: #273242;
   --accent: #7c95ff; --good: #4cc28a; --warn: #e3a35b; --bad: #f0707a;
-  --m-rw: #8f99a6; --m-har: #6ea2ff; --m-ridge: #57c486; --m-neural: #ff6b75; color-scheme: dark }
+  --m-rw: #8f99a6; --m-har: #6ea2ff; --m-pca: #b48cf2; --m-ridge: #57c486; --m-neural: #ff6b75; color-scheme: dark }
 * { box-sizing: border-box }
 html, body { margin: 0 }
 [hidden] { display: none !important }
@@ -90,7 +90,7 @@ ul.caveats { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; max-width
   <header>
     <span class="eyebrow">Research results · S&amp;P 500 implied volatility</span>
     <h1>SPX Vol Surface Forecaster</h1>
-    <p class="lede">A neural network, a HAR model, a ridge regression and a random walk forecast the VIX term structure 1, 5 and 22 trading days ahead. Every forecast is out-of-sample, made walk-forward with only data available on its date.</p>
+    <p class="lede">A neural network, a HAR model, a PCA factor model, a ridge regression and a random walk forecast the VIX term structure and the SPX implied-volatility surface 1, 5 and 22 trading days ahead. Every forecast is out-of-sample, made walk-forward with only data available on its date, and then tested for statistical and economic value.</p>
     <div class="facts" id="facts"></div>
   </header>
 
@@ -106,7 +106,7 @@ ul.caveats { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; max-width
     <div class="two">
       <div class="panel"><h3>Smiles: market quotes and SVI fits</h3><div id="smiles" class="chart short"></div></div>
       <div class="panel"><h3>Grid used for forecasting (implied vol %)</h3><div class="tablewrap"><table id="gridtbl"></table></div>
-        <p class="note" style="margin-top:10px">Columns are Black forward deltas. ATM is the forward-at-the-money point. The surface study forecasts this grid once 250 daily snapshots exist.</p></div>
+        <p class="note" style="margin-top:10px">Columns are Black forward deltas. ATM is the forward-at-the-money point. The surface study below forecasts this grid on daily history back to 2010.</p></div>
     </div>
   </section>
 
@@ -136,24 +136,55 @@ ul.caveats { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; max-width
       <p class="note" style="margin-top:10px">Regimes are set from each forecast date's own closes: backwardation means VIX above VIX3M; contango days are split at a fixed VIX level of 25.</p></div>
   </section>
 
+  <section aria-labelledby="h-inf" id="sec-inf">
+    <h2 id="h-inf">Which differences are real?</h2>
+    <div class="two">
+      <div class="panel"><h3>Model confidence set p-values</h3><div class="tablewrap"><table id="mcstbl"></table></div>
+        <p class="note" style="margin-top:10px">Hansen, Lunde and Nason (2011), squared-error loss, block bootstrap. A model with p ≥ 0.10 (green) cannot be told apart from the best one at the 90% level.</p></div>
+      <div class="panel"><h3>Prediction ranges: how often the outcome fell inside</h3><div class="tablewrap"><table id="covtbl"></table></div>
+        <p class="note" style="margin-top:10px">Walk-forward conformal ranges: each day's range uses only forecast errors already known that day. Good ranges hit their nominal level.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-ss" id="sec-ss">
+    <h2 id="h-ss">Surface study: forecasting the whole smile</h2>
+    <p class="note" id="ss-note"></p>
+    <div class="controls"><span class="label">Horizon</span><div class="seg" id="seg-h3"></div>
+      <span class="label">Period</span><div class="seg" id="seg-period3"></div></div>
+    <div class="two">
+      <div class="panel"><h3>Mean R² vs random walk across surface points (%)</h3><div id="ssbar" class="chart short"></div></div>
+      <div class="panel"><h3>By surface point</h3><div class="tablewrap" style="max-height:340px;overflow-y:auto"><table id="sstbl"></table></div></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-tr" id="sec-tr">
+    <h2 id="h-tr">Does a better forecast make money?</h2>
+    <p class="note">Each day, every model's 22-day VIX forecast is compared with the 30-day constant-maturity VIX futures price: above it, hold one long contract for a day; below it, one short. The rule, maturity, holding period and a cost of 0.05 vol points per contract traded (rolls included) were fixed before any result was seen. P&amp;L is in VIX points per contract ($1,000 per point).</p>
+    <div class="controls"><span class="label">Period</span><div class="seg" id="seg-period4"></div></div>
+    <div class="panel"><h3>Cumulative net P&amp;L (vol points, one contract)</h3><div id="eqchart" class="chart"></div></div>
+    <div class="panel"><div class="tablewrap"><table id="trtbl"></table></div>
+      <p class="note" style="margin-top:10px">PSR: probability that the true Sharpe ratio is above zero. DSR deflates it for the number of rules tried. A mostly-short rule earns the volatility risk premium like "Always short", so compare each model with that line, not with zero.</p></div>
+  </section>
+
   <section aria-labelledby="h-caveats">
     <h2 id="h-caveats">Read before relying on any number</h2>
     <ul class="caveats">
-      <li>Backtested accuracy is not a guarantee of future performance, and this is not a trading record: it measures forecast error, not profit after costs.</li>
+      <li>Backtested accuracy and backtested P&amp;L are not a guarantee of future performance. The futures test is a simulation on settlement prices with a fixed cost assumption, not a record of real trades.</li>
       <li>The network design was chosen on 2014–2020 results only; 2021 onwards was held out. One early smoke run with a different, under-trained setup printed full-period numbers before that protocol existed.</li>
-      <li>The VIX indices are model-free variance-swap style vols, not tradable instruments. Turning these forecasts into VIX futures or SPX options positions would need roll, basis and cost modelling.</li>
-      <li>The surface comes from one free Yahoo Finance snapshot. Quotes are end-of-day and not synchronised across strikes, and per-expiry SVI does not enforce calendar no-arbitrage.</li>
+      <li>The VIX indices are not tradable. The futures test trades the VIX futures that are, and ignores margin, financing and the size limits of real accounts.</li>
+      <li>The PCA factor model was added after the holdout had been seen once. Its settings (3 factors, the same refit schedule) were fixed a priori and never tuned, but treat its holdout numbers with that in mind.</li>
+      <li>Today's surface comes from a free Yahoo Finance snapshot; the surface history comes from OptionsDX end-of-day SPX files (2010 to 2023, with October to December 2021 missing), which do not mark AM- and PM-settled expiries apart. Quotes are end-of-day and not synchronised across strikes, and per-expiry SVI does not enforce calendar no-arbitrage.</li>
     </ul>
   </section>
 </div>
 
 <script type="application/json" id="nvsf-data">__NVSF_DATA__</script>
 <script>
-const MODELS = ["RandomWalk", "HAR", "Ridge", "Neural"];
-const NAMES = { RandomWalk: "Random walk", HAR: "HAR", Ridge: "Ridge", Neural: "Neural" };
+const MODELS = ["RandomWalk", "HAR", "PCA", "Ridge", "Neural"];
+const NAMES = { RandomWalk: "Random walk", HAR: "HAR", PCA: "PCA factors", Ridge: "Ridge", Neural: "Neural" };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const MC = () => ({ RandomWalk: css("--m-rw"), HAR: css("--m-har"), Ridge: css("--m-ridge"), Neural: css("--m-neural") });
-const state = { series: "VIX", h: "22", h2: "22", period: "full", models: new Set(["HAR", "Neural"]) };
+const MC = () => ({ RandomWalk: css("--m-rw"), HAR: css("--m-har"), PCA: css("--m-pca"), Ridge: css("--m-ridge"), Neural: css("--m-neural") });
+const state = { series: "VIX", h: "22", h2: "22", period: "full", h3: "22", period3: "full", period4: "full", models: new Set(["HAR", "Neural"]) };
 let D = null;
 
 function base(extra = {}) {
@@ -199,6 +230,13 @@ function verdicts() {
     ["bad", "Neural does not beat HAR", `The network scores <span class="num">${pct(nn22.r2_vs_rw)}</span> at 22 days and <span class="num">${pct(nn1.r2_vs_rw)}</span> at 1 day. Its errors are significantly larger than HAR's at 22 days on ${worse22} of 4 tenors.`],
     ["warn", "The edge is in stress", `After spikes (backwardation) HAR's 22-day R² is <span class="num">${pct(back.HAR)}</span>. In calm contango markets it is <span class="num">${pct(calm.HAR)}</span>. Most of the signal is mean reversion.`]
   ];
+  const T = D.futures && D.futures.tables && D.futures.tables.full;
+  if (T) {
+    const rr = n => T.find(r => r.rule === n), sh = rr("Always short"), mods = ["HAR", "PCA", "Ridge", "Neural"].map(rr).filter(Boolean);
+    const best = mods.reduce((a, b) => (b.pnl_per_year > a.pnl_per_year ? b : a));
+    const real = best.pnl_per_year > sh.pnl_per_year && best.dsr >= 0.95;
+    cards.push([real ? "good" : "bad", real ? "A tradable edge" : "No reliable trading edge", `Trading VIX futures on the 22-day forecast, the best model (${NAMES[best.rule]}) nets <span class="num">${best.pnl_per_year.toFixed(1)}</span> vol points a year per contract after costs, against <span class="num">${sh.pnl_per_year.toFixed(1)}</span> for simply staying short. Its deflated Sharpe probability is <span class="num">${(100 * best.dsr).toFixed(0)}%</span>${real ? "" : ", well short of the 95% that would show skill"}.`]);
+  }
   document.getElementById("verdicts").innerHTML = cards.map(([c, t, p]) =>
     `<div class="panel verdict"><span class="pill ${c}">${t}</span><p>${p}</p></div>`).join("");
 }
@@ -251,7 +289,7 @@ function rows() {
 }
 
 function modelSection() {
-  const R = rows(), series = ["VIX9D", "VIX", "VIX3M", "VIX6M"], c = MC(), ms = ["HAR", "Ridge", "Neural"];
+  const R = rows(), series = ["VIX9D", "VIX", "VIX3M", "VIX6M"], c = MC(), ms = ["HAR", "PCA", "Ridge", "Neural"];
   Plotly.react("r2", ms.map(m => ({ type: "bar", name: NAMES[m], x: series, marker: { color: c[m] },
     y: series.map(s => { const r = R.find(x => x.model === m && x.series === s); return r ? 100 * r.r2_vs_rw : null; }),
     hovertemplate: "%{x}: %{y:.1f}%<extra>" + NAMES[m] + "</extra>" })),
@@ -268,7 +306,57 @@ function modelSection() {
     G.map(g => { const b = Math.max(...ms.map(m => g[m])); return `<tr><td>${g.regime}</td><td class="num">${g.days}</td>${ms.map(m => `<td class="num ${g[m] === b ? "best" : ""}">${pct(g[m])}</td>`).join("")}</tr>`; }).join("") + "</tbody>";
 }
 
-function renderAll() { header(); verdicts(); surface(); modelToggles(); forecastChart(); modelSection(); }
+function inference() {
+  const I = D.inference;
+  if (!I) { document.getElementById("sec-inf").hidden = true; return; }
+  const ms = MODELS.filter(m => I.mcs.some(r => r[m] != null));
+  document.getElementById("mcstbl").innerHTML = `<thead><tr><th>Target</th>${ms.map(m => `<th>${NAMES[m]}</th>`).join("")}</tr></thead><tbody>` +
+    I.mcs.filter(r => ["VIX", "VIX3M"].includes(r.series)).map(r => `<tr><td>${r.h}d ${r.series}</td>${ms.map(m =>
+      `<td class="num ${r[m] >= 0.1 ? "best" : ""}">${r[m] == null ? "–" : r[m].toFixed(2)}</td>`).join("")}</tr>`).join("") + "</tbody>";
+  const C = I.coverage.filter(r => r.series === "VIX");
+  const lv = [...new Set(C.map(r => r.level))];
+  const keys = [...new Set(C.map(r => `${r.model}|${r.h}`))];
+  document.getElementById("covtbl").innerHTML = `<thead><tr><th>VIX forecast</th>${lv.map(l => `<th>${Math.round(l * 100)}% range</th>`).join("")}</tr></thead><tbody>` +
+    keys.map(k => { const [m, h] = k.split("|"); return `<tr><td>${NAMES[m]}, ${h}d</td>${lv.map(l => { const r = C.find(x => x.model === m && x.h === +h && x.level === l);
+      return `<td class="num">${r ? (100 * r.coverage).toFixed(1) + "%" : "–"}</td>`; }).join("")}</tr>`; }).join("") + "</tbody>";
+}
+
+function surfaceStudy() {
+  const S = D.surface_study;
+  if (!S) { document.getElementById("sec-ss").hidden = true; return; }
+  const R = (S.periods[state.period3] || []).filter(r => r.h === +state.h3), c = MC(), ms = ["HAR", "PCA", "Ridge", "Neural"].filter(m => R.some(r => r.model === m));
+  document.getElementById("ss-note").textContent = `${S.points.length} points of the fitted SVI surface (ATM-forward and 25-delta puts and calls at each tenor), forecast with the same models, refit schedule and holdout as the VIX study. Read 25P_91d as the 25-delta put at 91 days.`;
+  const mean = m => { const v = R.filter(r => r.model === m && r.r2_vs_rw != null).map(r => r.r2_vs_rw); return v.length ? 100 * v.reduce((a, b) => a + b, 0) / v.length : null; };
+  Plotly.react("ssbar", [{ type: "bar", x: ms.map(m => NAMES[m]), y: ms.map(mean), marker: { color: ms.map(m => c[m]) },
+    hovertemplate: "%{x}: %{y:.1f}%<extra></extra>" }], base({ yaxis: { ticksuffix: "%", gridcolor: css("--line"), zerolinecolor: css("--muted") }, showlegend: false }), cfg);
+  document.getElementById("sstbl").innerHTML = `<thead><tr><th>Point</th>${ms.map(m => `<th>${NAMES[m]}</th>`).join("")}</tr></thead><tbody>` +
+    S.points.map(p => { const v = ms.map(m => (R.find(r => r.model === m && r.series === p) || {}).r2_vs_rw); const b = Math.max(...v.map(x => x ?? -9));
+      return `<tr><td>${p}</td>${v.map((x, i) => { const r = R.find(q => q.model === ms[i] && q.series === p); return `<td class="num ${x === b ? "best" : ""}">${pct(x)}<span class="star">${r ? stars(r.p_vs_rw) : ""}</span></td>`; }).join("")}</tr>`; }).join("") + "</tbody>";
+}
+
+function trading() {
+  const F = D.futures;
+  if (!F) { document.getElementById("sec-tr").hidden = true; return; }
+  const c = MC(), extra = { "Always short": css("--warn"), "Always long": css("--muted") };
+  const rules = MODELS.concat(["Always short", "Always long"]).filter(r => F.equity && F.equity[r]);
+  let dates = F.equity.dates, idx = dates.map((_, i) => i);
+  const hs = D.meta.holdout_start;
+  if (state.period4 === "development") idx = idx.filter(i => dates[i] < hs);
+  if (state.period4 === "holdout") idx = idx.filter(i => dates[i] >= hs);
+  const tr = rules.map(r => { const y = F.equity[r], y0 = idx.length && idx[0] > 0 ? (y[idx[0] - 1] ?? 0) : 0;
+    return { x: idx.map(i => dates[i]), y: idx.map(i => y[i] == null ? null : y[i] - y0), name: NAMES[r] || r, mode: "lines",
+      line: { color: c[r] || extra[r], width: r.startsWith("Always") ? 1.4 : 1.2, dash: r.startsWith("Always") ? "dot" : "solid" } }; });
+  Plotly.react("eqchart", tr, base({ yaxis: { title: { text: "vol points" }, gridcolor: css("--line"), zerolinecolor: css("--muted") } }), cfg);
+  const T = F.tables[state.period4] || [];
+  const cols = [["pnl_per_year", "Net P&L / yr", v => v.toFixed(1)], ["cost_per_year", "Costs / yr", v => v.toFixed(1)], ["sharpe", "Sharpe", v => v.toFixed(2)],
+    ["max_drawdown", "Max drawdown", v => v.toFixed(1)], ["share_long", "Time long", v => (100 * v).toFixed(0) + "%"], ["psr", "PSR", v => (100 * v).toFixed(0) + "%"], ["dsr", "DSR", v => (100 * v).toFixed(0) + "%"]];
+  const best = Math.max(...T.map(r => r.pnl_per_year));
+  document.getElementById("trtbl").innerHTML = `<thead><tr><th>Rule</th>${cols.map(x => `<th>${x[1]}</th>`).join("")}</tr></thead><tbody>` +
+    rules.map(r => T.find(x => x.rule === r)).filter(Boolean).map(r => `<tr><td>${NAMES[r.rule] || r.rule}</td>${cols.map(([k, , f]) =>
+      `<td class="num ${k === "pnl_per_year" && r[k] === best ? "best" : ""}">${r[k] == null ? "–" : f(r[k])}</td>`).join("")}</tr>`).join("") + "</tbody>";
+}
+
+function renderAll() { header(); verdicts(); surface(); modelToggles(); forecastChart(); modelSection(); inference(); surfaceStudy(); trading(); }
 
 Promise.resolve(JSON.parse(document.getElementById("nvsf-data").textContent)).then(d => {
   if (!window.Plotly) throw new Error("the charting library did not load; reload the page");
@@ -277,7 +365,11 @@ Promise.resolve(JSON.parse(document.getElementById("nvsf-data").textContent)).th
   seg("seg-series", ["VIX9D", "VIX", "VIX3M", "VIX6M"].map(s => [s, s]), "series", forecastChart);
   seg("seg-h", hs, "h", forecastChart);
   seg("seg-h2", hs, "h2", modelSection);
-  seg("seg-period", [["full", "2014–2026"], ["development", "Development"], ["holdout", "Holdout 2021+"]], "period", modelSection);
+  const periods = [["full", "Full"], ["development", "Development"], ["holdout", "Holdout 2021+"]];
+  seg("seg-period", periods, "period", modelSection);
+  seg("seg-h3", hs, "h3", surfaceStudy);
+  seg("seg-period3", periods, "period3", surfaceStudy);
+  seg("seg-period4", periods, "period4", trading);
   renderAll();
   const mq = window.matchMedia("(prefers-color-scheme: dark)");
   mq.addEventListener && mq.addEventListener("change", renderAll);

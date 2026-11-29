@@ -22,7 +22,7 @@ from scipy.stats import norm
 
 from .black_scholes import implied_vol
 from .rates import RateCurve
-from .svi import SVIFit, fit_svi, svi_w
+from .svi import SVIFit, SVIParams, fit_svi, svi_w
 
 log = logging.getLogger(__name__)
 
@@ -109,7 +109,10 @@ def implied_forward(calls: pd.DataFrame, puts: pd.DataFrame, df: float, n: int =
     return float(np.median(m["strike"] + m["diff"] / df))
 
 
-def build_surface(chain: pd.DataFrame, curve: RateCurve, cfg: dict) -> SurfaceResult:
+def build_surface(chain: pd.DataFrame, curve: RateCurve, cfg: dict,
+                  warm: dict[pd.Timestamp, SVIParams] | None = None) -> SurfaceResult:
+    """Fit one snapshot. ``warm`` maps expiry -> SVI parameters from the previous day's
+    surface; they are used as the first starting point of each fit (see ``fit_svi``)."""
     q = clean_quotes(chain, cfg["min_days"], cfg["max_days"], cfg["max_rel_spread"])
     quote_date = pd.Timestamp(chain["quote_date"].iloc[0])
     spot = float(chain["spot"].iloc[0])
@@ -128,7 +131,7 @@ def build_surface(chain: pd.DataFrame, curve: RateCurve, cfg: dict) -> SurfaceRe
         k, iv = k[keep], iv[keep]
         if len(k) < 8 or (k < 0).sum() < 3 or (k > 0).sum() < 3:
             continue
-        fit = fit_svi(k, iv, T)
+        fit = fit_svi(k, iv, T, warm_start=(warm or {}).get(pd.Timestamp(expiry)))
         slices.append(SliceResult(pd.Timestamp(expiry), T, F, dfac, fit, k, iv))
     slices.sort(key=lambda s: s.T)
     res = SurfaceResult(quote_date, chain["underlying"].iloc[0], spot, slices,
@@ -178,16 +181,38 @@ def total_variance(slices: list[SliceResult], k: float, T: float) -> float:
     return float((1 - lam) * w1 + lam * w2)
 
 
-def _k_for_delta(slices, T, delta) -> float:
+def _k_for_delta(slices, T, delta, k_max: float = 1.5, step: float = 0.0025) -> float:
+    """Log-moneyness whose Black forward delta is ``delta`` at maturity T.
+
+    d1 is not monotonic in k once the SVI wings are extrapolated far beyond the quotes, so a
+    single wide bracket can miss the root. Walk out from the money on a fine grid instead and
+    refine the first sign change: that is the root nearest the quoted range.
+    """
     is_call = delta > 0
     target_d1 = norm.ppf(delta) if is_call else -norm.ppf(-delta)
 
     def f(k):
         w = total_variance(slices, k, T)
-        return (-k + 0.5 * w) / np.sqrt(w) - target_d1
+        return (-k + 0.5 * w) / np.sqrt(w) - target_d1 if np.isfinite(w) and w > 0 else np.nan
 
+    Ts = np.array([s.T for s in slices])
+    if len(Ts) < 2 or T < Ts[0] or T > Ts[-1]:
+        return np.nan
+    ks = np.arange(0.0, k_max + step / 2, step) * (1 if is_call else -1)
+    j = int(np.searchsorted(Ts, T))
+    if Ts[min(j, len(Ts) - 1)] == T:
+        w = svi_w(ks, slices[min(j, len(Ts) - 1)].fit.params)
+    else:
+        lam = (T - Ts[j - 1]) / (Ts[j] - Ts[j - 1])
+        w = (1 - lam) * svi_w(ks, slices[j - 1].fit.params) + lam * svi_w(ks, slices[j].fit.params)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        g = np.where(w > 0, (-ks + 0.5 * w) / np.sqrt(np.where(w > 0, w, 1.0)), np.nan) - target_d1
+    ok = np.isfinite(g[:-1]) & np.isfinite(g[1:]) & (np.sign(g[:-1]) != np.sign(g[1:]))
+    if not ok.any():
+        return np.nan
+    i = int(np.argmax(ok))
     try:
-        return brentq(f, -2.0, 2.0, xtol=1e-6)
+        return brentq(f, ks[i], ks[i + 1], xtol=1e-7)
     except (ValueError, ZeroDivisionError):
         return np.nan
 

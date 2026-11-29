@@ -4,9 +4,9 @@
 network is actually trained (the results app runs without it).
 """
 
-from .baselines import HAR, LinearRidge, RandomWalk
+from .baselines import HAR, FactorAR, LinearRidge, RandomWalk
 
-__all__ = ["RandomWalk", "HAR", "LinearRidge", "NeuralForecaster"]
+__all__ = ["RandomWalk", "HAR", "FactorAR", "LinearRidge", "NeuralForecaster"]
 
 
 def __getattr__(name):

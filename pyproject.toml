@@ -23,6 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=7", "ruff>=0.4"]
 ml = ["torch>=2.1"]
+history = ["py7zr>=0.20"]
 app = ["streamlit>=1.46", "jupyter>=1.0", "nbconvert>=7", "ipykernel>=6"]
 
 [project.scripts]

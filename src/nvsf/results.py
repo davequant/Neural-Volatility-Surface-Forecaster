@@ -31,7 +31,7 @@ def load_results(cfg: Config) -> Results:
         p = pd.read_csv(path, index_col=0, header=[0, 1], parse_dates=True)
         p.columns = pd.MultiIndex.from_tuples([(int(h), s) for h, s in p.columns], names=["h", "series"])
         preds[path.name[len("preds_"):-len(".csv.gz")]] = p
-    order = ["RandomWalk", "HAR", "Ridge", "Neural"]
+    order = ["RandomWalk", "HAR", "PCA", "Ridge", "Neural"]
     preds = {m: preds[m] for m in order if m in preds} | {m: p for m, p in preds.items() if m not in order}
     mpath = cfg.reports_dir / "term_structure_metrics.csv"
     table = pd.read_csv(mpath) if mpath.exists() else None

@@ -584,7 +584,10 @@ reports/RESULTS.md          generated results (tables + figures)
   misses October to December 2021; the Yahoo snapshots start in November
   2026, so 2024 to 2026 has no surfaces yet. OptionsDX files don't separate
   AM- and PM-settled expiries. All quotes are end-of-day and not synchronised
-  across strikes, and some far-wing quotes are stale. Per-expiry SVI doesn't
+  across strikes, and some far-wing quotes are stale. When the chain is downloaded
+  while the market is closed (weekends), Yahoo shows no bids or asks, so the
+  surface is built from each option's last trade of that session instead and
+  labelled as such; its fit is noisier. Per-expiry SVI doesn't
   enforce calendar no-arbitrage; an SSVI or eSSVI global fit would.
 - **The PCA benchmark came late.** It was added after the holdout had been
   seen once. Its settings (3 factors, same refit schedule) were fixed in

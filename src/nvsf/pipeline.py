@@ -82,8 +82,8 @@ def take_snapshot(cfg: Config) -> pd.DataFrame | None:
             log.warning("chain download for %s failed: %s", und, e)
     if chain is None:
         raise RuntimeError("could not download any option chain")
-    # Outside market hours (weekends especially) Yahoo serves chains with no live bids. Such a
-    # chain yields only a few usable smiles; storing it would replace a good surface with a bad one.
+    # Outside market hours Yahoo serves chains with no live bids; build_surface then falls back to
+    # the session's last trades. If even that gives too few smiles, keep the stored surface.
     quote_date = chain["quote_date"].iloc[0]
     curve = RateCurve.from_fred(load_rates(cfg, store), sc["fred_rates"], quote_date)
     n_ok = len(build_surface(chain, curve, sc).slices)

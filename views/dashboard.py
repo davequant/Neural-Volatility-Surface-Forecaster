@@ -55,7 +55,7 @@ if not res.preds and page in ("Forecasts", "Model comparison", "Overview"):
     st.warning("No backtest results found. Run `make backtest` to generate them.")
 
 if page == "Overview":
-    st.title("Neural Volatility Surface Forecaster")
+    st.title("VolFore: SPX Volatility Surface Forecaster")
     ds = res.dataset
     c = st.columns(4)
     c[0].metric("Data", f"{ds.X.index[0].year} to {ds.X.index[-1].date()}")

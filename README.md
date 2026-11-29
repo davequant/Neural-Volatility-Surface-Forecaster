@@ -67,8 +67,8 @@ Requirements: Python 3.10+ and `make` (macOS/Linux; on Windows use WSL or the
 `pip` commands below).
 
 ```bash
-git clone https://github.com/davequant/neural-volatility-surface-forecaster
-cd neural-volatility-surface-forecaster
+git clone https://github.com/davequant/SPX-volatility-surface-forecaster
+cd SPX-volatility-surface-forecaster
 make all          # venv + install + download data + today's option snapshot + full backtest
 ```
 

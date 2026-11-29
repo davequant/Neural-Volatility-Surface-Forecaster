@@ -245,7 +245,7 @@ function surface() {
   const S = D.surface;
   if (!S) { document.getElementById("surf-note").textContent = "No option snapshot stored yet."; return; }
   const s = S.summary;
-  document.getElementById("surf-note").innerHTML = `SPX on ${s.quote_date} (spot <span class="num">${s.spot.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>): ${s.n_expiries} expiries and ${s.n_quotes.toLocaleString()} out-of-the-money quotes, each expiry fitted with raw SVI. Median fit error <span class="num">${s.median_fit_rmse_volpts.toFixed(2)}</span> vol points; butterfly-arbitrage flags ${s.butterfly_violations}; calendar flags ${s.calendar_violations} of ${s.n_expiries - 1} expiry pairs in the 10-delta range.`;
+  document.getElementById("surf-note").innerHTML = `SPX on ${s.quote_date} (spot <span class="num">${s.spot.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>): ${s.n_expiries} expiries and ${s.n_quotes.toLocaleString()} out-of-the-money ${s.prices === "last trade" ? "last-trade prices (the market was closed when the chain was downloaded, so the surface uses each option's last trade of that session)" : "quotes"}, each expiry fitted with raw SVI. Median fit error <span class="num">${s.median_fit_rmse_volpts.toFixed(2)}</span> vol points; butterfly-arbitrage flags ${s.butterfly_violations}; calendar flags ${s.calendar_violations} of ${s.n_expiries - 1} expiry pairs in the 10-delta range.`;
   Plotly.react("surf3d", [{ type: "surface", x: S.k, y: S.days, z: S.z, colorscale: "Viridis", colorbar: { title: { text: "IV %" }, thickness: 12 },
     hovertemplate: "ln(K/F) %{x:.2f}<br>%{y:.0f} days<br>IV %{z:.1f}%<extra></extra>" }],
     base({ margin: { l: 0, r: 0, t: 0, b: 0 }, scene: {

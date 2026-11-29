@@ -19,7 +19,7 @@ from nvsf.results import snapshot_paths
 from nvsf.webpage import render_page
 
 ROOT = Path(__file__).resolve().parent
-st.set_page_config(page_title="SPX Vol Surface Forecaster", page_icon="📈", layout="wide",
+st.set_page_config(page_title="VolFore: SPX Vol Surface Forecaster", page_icon="📈", layout="wide",
                    initial_sidebar_state="auto")
 logging.basicConfig(level=logging.INFO)
 cfg = load_config(ROOT / "configs" / "default.toml")

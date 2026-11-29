@@ -1,4 +1,4 @@
-"""Generator for the NeuralVol README banner (docs/images/neuralvol-banner.png).
+"""Generator for the VolFore README banner (docs/images/volfore-banner.png).
 
 Writes ``banner.html`` (an inline-SVG drawing: an implied-vol smile drawn as a neural network
 over a surface wireframe, with the wordmark) next to this script. Render it at 2x with
@@ -8,7 +8,7 @@ Playwright, for example::
     python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); \
 b=p.chromium.launch(); pg=b.new_page(viewport={'width':1600,'height':480}, device_scale_factor=2); \
 pg.goto('file://' + __import__('os').path.abspath('docs/brand/banner.html')); pg.wait_for_timeout(800); \
-pg.screenshot(path='docs/images/neuralvol-banner.png'); b.close(); p.stop()"
+pg.screenshot(path='docs/images/volfore-banner.png'); b.close(); p.stop()"
 """
 W,H=1600,480
 X0,X1=170,610
@@ -47,6 +47,6 @@ svg{{position:absolute;left:0;top:0}}
 <defs><linearGradient id="smile" x1="0" x2="1"><stop offset="0" stop-color="#7aa2ff"/><stop offset="1" stop-color="#ffb86b"/></linearGradient>
 <linearGradient id="edge" x1="0" x2="1"><stop offset="0" stop-color="#7aa2ff" stop-opacity="0.4"/><stop offset="1" stop-color="#ffb86b" stop-opacity="0.1"/></linearGradient></defs>
 {edges}{"".join(svg)}{inp}{nod}</svg>
-<div class="word"><span class="a">Neural</span><span class="b">Vol</span></div><div class="rule"></div>
+<div class="word"><span class="a">Vol</span><span class="b">Fore</span></div><div class="rule"></div>
 <div class="tag">SPX implied-volatility surface forecasting</div></div></body></html>'''
 open(__import__('pathlib').Path(__file__).with_name('banner.html'), 'w').write(html)

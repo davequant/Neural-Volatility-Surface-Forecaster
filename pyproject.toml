@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nvsf"
 version = "0.1.0"
-description = "Neural volatility surface forecaster: SPX implied-volatility term structure and surface forecasting with walk-forward evaluation."
+description = "VolFore: SPX implied-volatility term structure and surface forecasting with walk-forward evaluation."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

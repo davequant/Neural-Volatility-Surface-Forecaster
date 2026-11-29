@@ -56,3 +56,29 @@ def test_rate_curve_uses_only_past_data():
     y = pd.DataFrame({"DGS3MO": [4.0, 4.1, 9.9]}, index=idx)
     c = RateCurve.from_fred(y, {"DGS3MO": 91}, pd.Timestamp("2025-01-03"))
     assert abs(c.rate(0.25) - 2 * np.log1p(4.1 / 200)) < 1e-12
+
+
+def test_k_for_delta_survives_wild_extrapolated_wing():
+    """A steep call wing far outside the quotes makes d1 non-monotonic in k; the root nearest
+    the money must still be found (a single [-2, 2] bracket used to fail here)."""
+    from types import SimpleNamespace
+
+    from scipy.stats import norm
+
+    from nvsf.surface.builder import _k_for_delta, total_variance
+    from nvsf.surface.svi import SVIParams
+
+    def sl(T, p):
+        return SimpleNamespace(T=T, fit=SimpleNamespace(params=p))
+
+    calm = SVIParams(a=0.002, b=0.02, rho=-0.6, m=0.0, sigma=0.08)
+    wild = SVIParams(a=0.0, b=12.0, rho=0.9, m=0.35, sigma=0.05)   # explodes for k > 0.3
+    slices = [sl(20 / 365, calm), sl(40 / 365, calm), sl(45 / 365, wild)]
+    T = 30 / 365
+    for delta in (-0.25, -0.10, 0.25, 0.10):
+        k = _k_for_delta(slices, T, delta)
+        assert np.isfinite(k) and abs(k) < 0.3
+        w = total_variance(slices, k, T)
+        d1 = (-k + 0.5 * w) / np.sqrt(w)
+        want = norm.ppf(delta) if delta > 0 else -norm.ppf(-delta)
+        assert abs(d1 - want) < 1e-5

@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-MODEL_ORDER = ["RandomWalk", "HAR", "Ridge", "Neural"]
+MODEL_ORDER = ["RandomWalk", "HAR", "PCA", "Ridge", "Neural"]
 
 
 def _stars(p: float) -> str:
@@ -58,7 +58,8 @@ def head_to_head(table: pd.DataFrame, h: int, model: str = "Neural") -> pd.DataF
 
 
 def write_report(res: dict, out_dir: Path, surface_info: dict | None = None,
-                 surface_summary: pd.DataFrame | None = None, latest_surface=None) -> Path:
+                 surface_summary: pd.DataFrame | None = None, latest_surface=None,
+                 snapshot_summary: pd.DataFrame | None = None) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     fig_dir = out_dir / "figures"
     fig_dir.mkdir(exist_ok=True)
@@ -87,6 +88,8 @@ def write_report(res: dict, out_dir: Path, surface_info: dict | None = None,
     L.append("- Target: change in log implied vol from day t to t+h, for each tenor, h in "
              f"{{{', '.join(map(str, horizons))}}} trading days.")
     L.append("- Models: RandomWalk (no change), HAR (daily/weekly/monthly averages of own log vol), "
+             "PCA (3 principal components of the log term structure, each forecast by a direct "
+             "regression on its own lags; added after the holdout was first seen, settings fixed a priori and not tuned), "
              "Ridge (linear, same features as the network), Neural (ensemble of small MLPs trained on the residuals of HAR).")
     L.append("- OOS R² is relative to the random walk: positive means smaller squared error than "
              "\"tomorrow equals today\". Stars: Diebold-Mariano test vs random walk "
@@ -150,6 +153,10 @@ def write_report(res: dict, out_dir: Path, surface_info: dict | None = None,
     q.index.name = "target"
     L.append(_md(q * 1000, "{:.3f}") + "\n")
     L.append("_QLIKE values are multiplied by 1000._\n")
+    L.append("## Further inference: nested-model tests, model confidence set, bias, intervals\n")
+    L.extend(inference_section(preds, ds.Y, out_dir, "term_structure", focus=["VIX", "VIX3M"]))
+    if res.get("futures"):
+        L.extend(futures_section(res["futures"], out_dir))
     L.append("## Figures\n")
     for f, cap in [("vix_term_structure.png", "VIX term structure"),
                    ("oos_r2.png", "OOS R² vs random walk"),
@@ -158,8 +165,9 @@ def write_report(res: dict, out_dir: Path, surface_info: dict | None = None,
         L.append(f"![{cap}](figures/{f})\n")
 
     L.append("## Option-surface pipeline (yfinance snapshots)\n")
-    if surface_summary is not None and len(surface_summary):
-        s = surface_summary.iloc[-1]
+    snaps = snapshot_summary if snapshot_summary is not None else surface_summary
+    if snaps is not None and len(snaps):
+        s = snaps.iloc[-1]
         L.append(f"Latest snapshot {s.quote_date} ({s.underlying}): {s.n_expiries} expiries and "
                  f"{s.n_quotes} out-of-the-money quotes fitted with raw SVI. Median fit RMSE "
                  f"{s.median_fit_rmse_volpts:.2f} vol points; butterfly-arbitrage violations "
@@ -172,15 +180,164 @@ def write_report(res: dict, out_dir: Path, surface_info: dict | None = None,
             _plot_smiles(latest_surface, fig_dir / "latest_smiles.png")
             L.append("![Latest SVI smiles](figures/latest_smiles.png)\n")
     if surface_info:
-        L.append(f"Surface forecasting status: **{surface_info['status']}**.\n")
-        if surface_info.get("table") is not None:
-            st = surface_info["table"]
-            for h in sorted(st.h.unique()):
-                L.append(f"Horizon {h}: OOS R² vs random walk\n")
-                L.append(_md(r2_table(st, h)) + "\n")
+        L.extend(surface_section(surface_info, surface_summary, out_dir))
     path = out_dir / "RESULTS.md"
     path.write_text("\n".join(L))
     return path
+
+
+def inference_section(preds, Y, out_dir: Path, prefix: str, focus: list[str] | None = None) -> list[str]:
+    """Clark-West, model confidence set, Mincer-Zarnowitz and conformal-interval coverage."""
+    from .inference import inference_tables, interval_table
+
+    inf = inference_tables(preds, Y)
+    for k, df in inf.items():
+        df.to_csv(out_dir / f"{prefix}_{k}.csv", index=False)
+    cov, bounds = interval_table(preds, Y)
+    cov.to_csv(out_dir / f"{prefix}_interval_coverage.csv", index=False)
+    fdir = out_dir / "forecasts" / ("surface" if prefix == "surface" else "")
+    fdir.mkdir(parents=True, exist_ok=True)
+    for m, b in bounds.items():  # model output only (no vendor values), used by the app's fan charts
+        b.to_csv(fdir / f"intervals_{m}.csv.gz")
+    cw, mcs, mz = inf["clark_west"], inf["mcs"], inf["mincer_zarnowitz"]
+    keep = (lambda t: t[t.series.isin(focus)]) if focus else (lambda t: t)
+    L = []
+    L.append("**Clark-West tests (nested models), Holm-adjusted p-values.** The random walk is "
+             "nested in every model, and HAR's inputs are nested in Ridge's and the network's, so "
+             "Clark-West is the right test where plain DM favours the smaller model. "
+             "Cells: one-sided Holm p-value that the larger model forecasts better.\n")
+    t = keep(cw).copy()
+    t["target"] = [f"h={h} {s}" for h, s in zip(t.h, t.series)]
+    a = t.pivot_table(index="target", columns="model", values="holm_cw_vs_rw", sort=False)
+    a = a[[m for m in MODEL_ORDER if m in a.columns]]
+    a.columns = [f"{c} vs RW" for c in a.columns]
+    b = t.pivot_table(index="target", columns="model", values="holm_cw_vs_har", sort=False)
+    b = b[[m for m in ("Ridge", "Neural") if m in b.columns]]
+    b.columns = [f"{c} vs HAR" for c in b.columns]
+    tab = a.join(b)
+    tab.index.name = "target"
+    L.append(_md(tab, "{:.3f}") + "\n")
+    L.append("**Model confidence set (Hansen, Lunde and Nason 2011), 90% level.** MCS p-values from a "
+             "block bootstrap of squared errors; models with p ≥ 0.10 are in the set of best models.\n")
+    m2 = keep(mcs).copy()
+    m2.index = [f"h={h} {s}" for h, s in zip(m2.h, m2.series)]
+    m2 = m2.drop(columns=["h", "series"])
+    m2 = m2[[m for m in MODEL_ORDER if m in m2.columns]]
+    m2.index.name = "target"
+    L.append(_md(m2, "{:.2f}") + "\n")
+    L.append("**Mincer-Zarnowitz regressions** (realised = a + b × forecast; a forecast is unbiased "
+             "and well scaled when a = 0 and b = 1). Cells: b, with the joint Wald p-value.\n")
+    z = keep(mz).copy()
+    z["target"] = [f"h={h} {s}" for h, s in zip(z.h, z.series)]
+    z["cell"] = [f"{b:.2f} (p {p:.3f})" for b, p in zip(z.b, z.p)]
+    zt = z.pivot_table(index="target", columns="model", values="cell", aggfunc="first", sort=False)
+    zt = zt[[m for m in MODEL_ORDER if m in zt.columns]]
+    zt.index.name = "target"
+    L.append(_md(zt) + "\n")
+    if len(cov):
+        L.append("**Prediction intervals (walk-forward conformal).** Each day's interval uses only "
+                 "errors already realised that day. Coverage should match the nominal level.\n")
+        c = keep(cov).copy()
+        c["target"] = [f"{m} h={h} {s}" for m, h, s in zip(c.model, c.h, c.series)]
+        c = c.pivot_table(index="target", columns="level", values="coverage", sort=False)
+        c.columns = [f"{int(x * 100)}% coverage" for x in c.columns]
+        c.index.name = "model / target"
+        L.append(_md(c * 100, "{:.1f}%") + "\n")
+    return L
+
+
+def futures_section(fut: dict, out_dir: Path) -> list[str]:
+    """Economic value: the pre-registered VIX-futures rule, with costs."""
+    L = ["## Economic value: a VIX-futures rule with costs\n",
+         "Each day, every model's 22-day VIX forecast is compared with the 30-day constant-maturity "
+         "VIX futures price (CBOE settlement data). Forecast above the futures price: long one "
+         "contract of the 30-day future for a day; below: short. The rule, maturity, holding "
+         "period and cost (0.05 vol points per contract traded, rolls included) were fixed before "
+         "any result was seen. P&L is in VIX points per contract per year ($1,000 per point). "
+         "PSR is the probability that the true Sharpe ratio is above zero; DSR deflates it for "
+         "the number of rules tried.\n"]
+    cols = {"pnl_per_year": "net P&L / yr", "cost_per_year": "costs / yr", "sharpe": "Sharpe",
+            "max_drawdown": "max drawdown", "share_long": "time long", "psr": "PSR", "dsr": "DSR"}
+    for part in ("full", "development", "holdout"):
+        if part not in fut:
+            continue
+        t = fut[part]
+        t.to_csv(out_dir / f"futures_{part}.csv")
+        t = t[list(cols)].rename(columns=cols)
+        t["time long"] = t["time long"] * 100
+        t.index.name = "rule"
+        L.append(f"**{part.capitalize()} period**\n")
+        L.append(_md(t, "{:.2f}") + "\n")
+    L.append("_Time long is in percent of days. Every rule that is mostly short is close to the "
+             "\"always short\" carry trade, which earns the volatility risk premium and loses in "
+             "spikes; compare each model with that line, not with zero._\n")
+    return L
+
+
+def _mean_r2(t: pd.DataFrame, h: int) -> pd.Series:
+    return t[(t.h == h) & (t.model != "RandomWalk")].groupby("model").r2_vs_rw.mean() * 100
+
+
+def surface_section(info: dict, summary: pd.DataFrame | None, out_dir: Path) -> list[str]:
+    """Results of the walk-forward on the fitted-surface grid (OptionsDX history + snapshots)."""
+    L = ["## Surface forecasting (ATM and 25-delta vols at each tenor)\n"]
+    if info.get("table") is None:
+        L.append(f"Status: **{info['status']}**.\n")
+        return L
+    st, split, ds = info["table"], info.get("split") or {}, info["dataset"]
+    st.to_csv(out_dir / "surface_metrics.csv", index=False)
+    for part in ("development", "holdout"):
+        if split.get(part) is not None:
+            split[part].to_csv(out_dir / f"surface_metrics_{part}.csv", index=False)
+    oos = next(iter(info["preds"].values())).index
+    horizons = sorted(st.h.unique())
+    L.append(f"- Surfaces: {info['n_days']} trading days of fitted SVI surfaces "
+             f"({ds.X.index[0].date()} to {ds.X.index[-1].date()}), sampled at ATM-forward and the "
+             "25-delta put and call. Series names read `25P_91d` = 25-delta put, 91 days.")
+    L.append(f"- Out-of-sample: {oos[0].date()} to {oos[-1].date()} ({len(oos)} forecast dates), "
+             "same models, refit schedule, purging and holdout date as the term-structure study.")
+    L.append("- Missing days (for example a month with no data file) never sit inside a target "
+             "or a feature window: such targets are masked and such rows dropped.\n")
+    if summary is not None and len(summary) and "source" in summary:
+        h = summary[summary.source == "optionsdx"].copy()
+        if len(h):
+            h["year"] = pd.to_datetime(h["quote_date"]).dt.year
+            g = h.groupby("year").agg(days=("quote_date", "size"), expiries=("n_expiries", "median"),
+                                      quotes=("n_quotes", "median"),
+                                      fit_rmse=("median_fit_rmse_volpts", "median"),
+                                      butterfly=("butterfly_violations", "sum"),
+                                      calendar=("calendar_violations", "sum"),
+                                      slices=("n_expiries", "sum"))
+            g["butterfly"] = g["butterfly"] / g["slices"] * 100
+            g["calendar"] = g["calendar"] / g["slices"].clip(lower=1) * 100
+            g = g.drop(columns="slices")
+            g.columns = ["days", "median expiries", "median quotes", "median fit RMSE (vol pts)",
+                         "butterfly flags (% of slices)", "calendar flags (% of slices)"]
+            L.append("**Surface fit quality by year (OptionsDX history)**\n")
+            L.append(_md(g, "{:.2f}") + "\n")
+    for hh in horizons:
+        L.append(f"### Horizon {hh} day{'s' if hh > 1 else ''}: OOS R² vs random walk\n")
+        L.append(_md(r2_table(st, hh)) + "\n")
+    if split.get("holdout") is not None:
+        rows = {}
+        for part in ("development", "holdout"):
+            for hh in horizons:
+                for m, v in _mean_r2(split[part], hh).items():
+                    rows.setdefault(m, {})[f"{part} h={hh}"] = f"{v:+.1f}%"
+        df = pd.DataFrame(rows).T
+        df = df.loc[[m for m in MODEL_ORDER if m in df.index]]
+        df.index.name = "model"
+        L.append(f"**Mean OOS R² across surface points: development vs holdout "
+                 f"(split at {info['holdout_start'].date()})**\n")
+        L.append(_md(df) + "\n")
+    L.append("**Neural vs HAR on the surface** (negative DM = network has lower squared error)\n")
+    for hh in horizons:
+        L.append(f"h = {hh}\n")
+        L.append(_md(head_to_head(st, hh), "{:.4f}") + "\n")
+    L.append("### Further inference on the surface\n")
+    focus = [c for c in ("ATM_30d", "25P_30d", "ATM_91d", "25P_91d") if c in ds.spec.series]
+    L.extend(inference_section(info["preds"], ds.Y, out_dir, "surface", focus=focus or None))
+    return L
 
 
 def _plot_levels(levels: pd.DataFrame, path: Path):

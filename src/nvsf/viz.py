@@ -9,12 +9,13 @@ import plotly.graph_objects as go
 from .surface.builder import SurfaceResult, total_variance
 from .surface.svi import svi_w
 
-MODEL_COLORS = {"RandomWalk": "#8c8c8c", "HAR": "#1f77b4", "Ridge": "#2ca02c", "Neural": "#d62728"}
+MODEL_COLORS = {"RandomWalk": "#8c8c8c", "HAR": "#1f77b4", "PCA": "#9467bd", "Ridge": "#2ca02c", "Neural": "#d62728"}
 TENOR_COLORS = {"VIX9D": "#9467bd", "VIX": "#1f77b4", "VIX3M": "#ff7f0e", "VIX6M": "#2ca02c"}
 
 
 def _layout(fig, title, **kw):
-    fig.update_layout(title=title, template="plotly_white", margin=dict(l=40, r=20, t=50, b=40),
+    # No fixed template: inside Streamlit the app theme (light or dark) styles the chart.
+    fig.update_layout(title=title, margin=dict(l=40, r=20, t=50, b=40),
                       legend=dict(orientation="h", y=-0.15), **kw)
     return fig
 
@@ -105,7 +106,7 @@ def forecast_levels(preds: dict, ds, h: int, series: str, models=None) -> pd.Dat
 def forecast_vs_actual(preds: dict, ds, h: int, series: str, models=None, start=None, end=None) -> go.Figure:
     df = forecast_levels(preds, ds, h, series, models).loc[start:end]
     fig = go.Figure()
-    fig.add_scatter(x=df.index, y=df["actual"], name="realised", mode="lines", line=dict(color="black", width=1.4))
+    fig.add_scatter(x=df.index, y=df["actual"], name="realised", mode="lines", line=dict(color="#9aa4b5", width=1.4))
     for m in df.columns.drop("actual"):
         fig.add_scatter(x=df.index, y=df[m], name=f"{m} forecast", mode="lines",
                         line=dict(width=1, color=MODEL_COLORS.get(m)))
@@ -119,7 +120,7 @@ def r2_bars(table: pd.DataFrame, h: int) -> go.Figure:
     for m in [x for x in MODEL_COLORS if x in set(t.model)]:
         g = t[t.model == m]
         fig.add_bar(x=g.series, y=g.r2_vs_rw * 100, name=m, marker_color=MODEL_COLORS[m])
-    fig.add_hline(y=0, line_color="black", line_width=1)
+    fig.add_hline(y=0, line_color="#9aa4b5", line_width=1)
     fig.update_yaxes(title="OOS R² vs random walk (%)")
     return _layout(fig, f"Out-of-sample R² vs random walk, h = {h}", barmode="group", height=400)
 
@@ -135,7 +136,7 @@ def rolling_rmse_ratio(preds: dict, ds, h: int, series: str, window: int = 252) 
         e = (p[col] - actual) ** 2
         r = np.sqrt(e.rolling(window, min_periods=window // 2).mean() / eb.rolling(window, min_periods=window // 2).mean())
         fig.add_scatter(x=r.index, y=r, name=m, mode="lines", line=dict(color=MODEL_COLORS.get(m), width=1.2))
-    fig.add_hline(y=1, line_color="black", line_width=1)
+    fig.add_hline(y=1, line_color="#9aa4b5", line_width=1)
     fig.update_yaxes(title="RMSE / random-walk RMSE")
     return _layout(fig, f"Rolling {window}-day RMSE ratio, h = {h}, {series} (below 1 beats the random walk)", height=400)
 
@@ -145,3 +146,95 @@ def metrics_frame(table: pd.DataFrame, h: int) -> pd.DataFrame:
     t["OOS R² vs RW"] = (t.r2_vs_rw * 100).round(1)
     t["DM vs HAR (p)"] = t.p_vs_har.round(3)
     return t[["model", "series", "rmse", "mae", "OOS R² vs RW", "DM vs HAR (p)"]].round(4)
+
+
+def fan_chart(pred_bounds: pd.DataFrame, ds, h: int, series: str, model: str, start=None, end=None) -> go.Figure:
+    """Forecast level with walk-forward conformal 50/80/90% bands, plotted on the target date."""
+    col = (h, series)
+    b = pred_bounds.xs(col, axis=1) if isinstance(pred_bounds.columns, pd.MultiIndex) else pred_bounds
+    idx = b.index.intersection(ds.X.index)
+    pos = ds.X.index.get_indexer(idx)
+    ok = pos + h < len(ds.X.index)
+    idx, tgt = idx[ok], ds.X.index[pos[ok] + h]
+    L = ds.L.loc[idx, series].to_numpy()
+    lvl = lambda c: 100 * np.exp(L + b.loc[idx, c].to_numpy())  # noqa: E731
+    actual = 100 * np.exp(L + ds.Y.loc[idx, col].to_numpy())
+    df = pd.DataFrame({"actual": actual, "pred": lvl("pred"), **{c: lvl(c) for c in b.columns if c != "pred"}},
+                      index=tgt).loc[start:end]
+    fig = go.Figure()
+    color = MODEL_COLORS.get(model, "#1f77b4")
+    for lv, op in ((90, 0.12), (80, 0.18), (50, 0.28)):
+        if f"lo{lv}" in df:
+            fig.add_scatter(x=df.index, y=df[f"hi{lv}"], mode="lines", line=dict(width=0), showlegend=False,
+                            hoverinfo="skip")
+            fig.add_scatter(x=df.index, y=df[f"lo{lv}"], mode="lines", line=dict(width=0), fill="tonexty",
+                            fillcolor=_rgba(color, op), name=f"{lv}% interval", hoverinfo="skip")
+    fig.add_scatter(x=df.index, y=df["pred"], name=f"{model} forecast", mode="lines", line=dict(color=color, width=1.2))
+    fig.add_scatter(x=df.index, y=df["actual"], name="realised", mode="lines", line=dict(color="#9aa4b5", width=1.2))
+    fig.update_yaxes(title=f"{series} (pts)")
+    return _layout(fig, f"{series}: {h}-day forecast with prediction intervals (on the target date)", height=440)
+
+
+def _rgba(hex_color: str, alpha: float) -> str:
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return f"rgba({r},{g},{b},{alpha})"
+
+
+def term_structure_playback(levels: pd.DataFrame, tenor_days: list[int], every: int = 5) -> go.Figure:
+    """Animated term-structure curve through history (one frame every ``every`` trading days)."""
+    lv = levels.dropna()
+    frames_idx = lv.index[::every]
+    ymax = float(np.nanpercentile(lv.to_numpy(), 99.8)) * 1.05
+
+    def trace(d):
+        row = lv.loc[d]
+        back = row.iloc[1] > row.iloc[2] if len(row) > 2 else False
+        return go.Scatter(x=tenor_days, y=row.values, mode="lines+markers",
+                          line=dict(color="#e4572e" if back else "#4c78a8", width=3),
+                          marker=dict(size=9), name=str(d.date()))
+
+    fig = go.Figure(data=[trace(frames_idx[-1])],
+                    frames=[go.Frame(data=[trace(d)], name=str(d.date())) for d in frames_idx])
+    steps = [dict(method="animate", label=str(d.date())[:7] if i % 52 == 0 else "",
+                  args=[[str(d.date())], dict(mode="immediate", frame=dict(duration=0, redraw=False),
+                                               transition=dict(duration=0))])
+             for i, d in enumerate(frames_idx)]
+    fig.update_layout(
+        updatemenus=[dict(type="buttons", x=0, y=1.15, xanchor="left", direction="left", buttons=[
+            dict(label="Play", method="animate",
+                 args=[None, dict(frame=dict(duration=40, redraw=False), fromcurrent=True, transition=dict(duration=0))]),
+            dict(label="Pause", method="animate",
+                 args=[[None], dict(mode="immediate", frame=dict(duration=0, redraw=False))])])],
+        sliders=[dict(active=len(frames_idx) - 1, steps=steps, x=0, len=1, y=0,
+                      currentvalue=dict(prefix="date: "), pad=dict(t=50))])
+    fig.update_xaxes(title="tenor (days)", range=[0, max(tenor_days) * 1.05])
+    fig.update_yaxes(title="implied vol (pts)", range=[0, ymax])
+    return _layout(fig, "Term structure through time (red = backwardation, stress)", height=520)
+
+
+def implied_density(dist, slice_label: str) -> go.Figure:
+    """Risk-neutral density of the index at expiry, with the lognormal of the same ATM vol."""
+    from scipy.stats import norm
+
+    K, F, T = dist.strikes, dist.forward, dist.T
+    atm = dist.vol
+    ln = norm.pdf(np.log(K / F) + 0.5 * atm**2 * T, scale=atm * np.sqrt(T)) / K
+    fig = go.Figure()
+    fig.add_scatter(x=K, y=dist.density, name="market-implied (SVI)", mode="lines",
+                    line=dict(color="#e4572e", width=2), fill="tozeroy", fillcolor=_rgba("#e4572e", 0.15))
+    fig.add_scatter(x=K, y=ln, name="lognormal, same vol", mode="lines", line=dict(color="#9aa4b5", dash="dash"))
+    fig.add_vline(x=F, line_color="#9aa4b5", line_dash="dot")
+    fig.update_xaxes(title="index level at expiry")
+    fig.update_yaxes(title="density", showticklabels=False)
+    return _layout(fig, f"Market-implied distribution, {slice_label}", height=420)
+
+
+def equity_curves(eq: pd.DataFrame, rules=None) -> go.Figure:
+    colors = MODEL_COLORS | {"Always short": "#ff7f0e", "Always long": "#17becf"}
+    fig = go.Figure()
+    for r in rules or eq.columns:
+        fig.add_scatter(x=eq.index, y=eq[r], name=r, mode="lines", line=dict(width=1.3, color=colors.get(r)))
+    fig.add_hline(y=0, line_color="#9aa4b5", line_width=1)
+    fig.update_yaxes(title="cumulative net P&L (VIX points per contract)")
+    return _layout(fig, "VIX-futures rule: cumulative P&L after costs", height=440)

@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from .config import Config
 from .evaluation.metrics import evaluate, evaluate_by_regime
@@ -82,7 +83,59 @@ def build_page_data(cfg: Config) -> dict:
     data["regimes"] = {str(h): json.loads(evaluate_by_regime(preds, ds.Y, ds.L, h).round(5).reset_index()
                                           .rename(columns={"index": "regime"}).to_json(orient="records"))
                        for h in cfg["term_structure"]["horizons"]}
+    rd = cfg.reports_dir
+    data["inference"] = _inference(rd, "term_structure")
+    data["surface_study"] = _surface_study(rd)
+    data["futures"] = _futures(rd)
     return data
+
+
+def _csv(path: Path, **kw) -> pd.DataFrame | None:
+    return pd.read_csv(path, **kw) if path.exists() else None
+
+
+def _records(df: pd.DataFrame) -> list[dict]:
+    return json.loads(df.round(5).to_json(orient="records"))
+
+
+def _inference(rd: Path, prefix: str) -> dict | None:
+    """Model confidence set p-values and interval coverage, as written by ``nvsf backtest``."""
+    mcs, cov = _csv(rd / f"{prefix}_mcs.csv"), _csv(rd / f"{prefix}_interval_coverage.csv")
+    if mcs is None:
+        return None
+    return {"mcs": _records(mcs), "coverage": _records(cov) if cov is not None else []}
+
+
+def _surface_study(rd: Path) -> dict | None:
+    """Mean OOS R² vs random walk across surface points, per model and horizon and period."""
+    full = _csv(rd / "surface_metrics.csv")
+    if full is None:
+        return None
+    out = {"points": sorted(full.series.unique().tolist()), "periods": {}}
+    for part, name in (("full", "surface_metrics.csv"), ("development", "surface_metrics_development.csv"),
+                       ("holdout", "surface_metrics_holdout.csv")):
+        t = _csv(rd / name)
+        if t is not None:
+            out["periods"][part] = _records(t[["model", "h", "series", "r2_vs_rw", "p_vs_rw", "dm_vs_har", "p_vs_har"]])
+    out["inference"] = _inference(rd, "surface")
+    return out
+
+
+def _futures(rd: Path) -> dict | None:
+    """Summary tables and weekly equity curves of the VIX-futures rule."""
+    full = _csv(rd / "futures_full.csv", index_col=0)
+    if full is None:
+        return None
+    out = {"tables": {}}
+    for part in ("full", "development", "holdout"):
+        t = _csv(rd / f"futures_{part}.csv", index_col=0)
+        if t is not None:
+            out["tables"][part] = _records(t.rename_axis("rule").reset_index())
+    eq = _csv(rd / "forecasts" / "futures_equity.csv.gz", index_col=0, parse_dates=True)
+    if eq is not None:
+        eq = eq.ffill().resample("W-FRI").last().dropna(how="all")
+        out["equity"] = {"dates": [str(d.date()) for d in eq.index], **{c: _r(eq[c]) for c in eq.columns}}
+    return out
 
 
 def render_page(cfg: Config, template: Path, data: dict | None = None) -> str:
